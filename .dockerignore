@@ -1,0 +1,54 @@
+# ============================================================================
+# AAALife Docker 构建上下文过滤（构建上下文 = 仓库根目录）
+# 只发送构建镜像所需的源码；密钥、运行数据、备份、上传、截图/测试产物一律不进上下文。
+# 该文件只影响 docker build；不影响 git，也不影响宿主上的 deploy/data 挂载。
+# ============================================================================
+.git
+.gitignore
+.github
+.idea
+.vscode
+
+# 任何环境文件/密钥（镜像构建不需要；运行期由 compose environment 注入）
+.env
+.env.*
+**/.env
+**/.env.*
+
+# 部署运行数据、备份包、生产配置（TEXT 迁移包/数据库/上传文件可能很大且含敏感信息）
+deploy/data
+deploy/backups
+deploy/.env.production
+deploy/.env.production.*
+deploy/tools/__pycache__
+deploy/.restore-tmp
+
+# 文档/截图/测试/脚本（不参与镜像构建；docs/screenshots 体积大）
+docs
+test-results
+test-assets
+scripts
+
+# 后端本机配置/构建/日志/上传/开发脚本
+backend/.mvn
+backend/logs
+backend/uploads
+backend/scripts
+backend/target
+backend/README.md
+
+# 前端依赖/构建产物/本机 npm 配置
+frontend/node_modules
+frontend/dist
+frontend/.vite
+frontend/.npmrc
+frontend/README.md
+
+# 通用缓存/日志/归档
+**/__pycache__
+**/*.pyc
+**/*.log
+**/*.pid
+*.tar.gz
+.DS_Store
+Thumbs.db

@@ -1,0 +1,193 @@
+# ============================================================================
+# AAALife · 生产部署编排（Docker Compose v2）——可整体迁移的部署单元
+# ----------------------------------------------------------------------------
+# 组成：db (mysql:8.0) + backend (Spring Boot 多阶段构建) + web (Caddy 2 + 前端 dist)
+#
+# 使用（先 cd 到 deploy/；脚本会自动加同样的参数）：
+#   cd deploy
+#   docker compose --env-file .env.production -f docker-compose.yml up -d --build
+#   推荐：sudo ./up.sh
+#
+# 约定：
+#   * 相对路径以本文件所在目录 deploy/ 为基准（脚本传 --project-directory）。
+#   * 只有 web 发布宿主端口（HTTP_PORT/HTTPS_PORT，默认 80/443）；
+#     db、backend 不发布任何端口，只在内部网络 aaalife 内可达。
+#   * 所有持久数据 bind 到 deploy/data/*；备份/迁移包写入 deploy/backups/*（由脚本生成）。
+#   * 数据库名固定 media_share（sql/01_schema.sql 内写死 CREATE DATABASE/USE media_share）。
+#   * 所有 ${...} 变量来自 deploy/.env.production；必须用 --env-file 传给 compose。
+#     容器内路径（DB_URL/UPLOAD_DIR/MULTIPART_TEMP_DIR/LOG_FILE/SERVER_PORT）由本文件固定，
+#     不依赖 .env.production 里的同名值。
+#   * 换服务器：新机装 Docker → 还原工程 + 迁移包 → import-migration.sh → 切 DNS。
+#     详见 docs/14-部署与迁移.md。
+# ============================================================================
+
+name: ${COMPOSE_PROJECT_NAME:-aaalife}
+
+services:
+  # --------------------------------------------------------------------------
+  # MySQL 8.0：数据在 deploy/data/mysql；空目录首次启动时由官方 entrypoint
+  # 执行 /docker-entrypoint-initdb.d/01_schema.sql（= 仓库 sql/01_schema.sql），
+  # 并用 MYSQL_* 创建 media_share 库与最小业务账号（仅对该库 ALL PRIVILEGES）。
+  # 已有数据目录时不会重新执行 init 脚本，也不会覆盖账号/密码。
+  # --------------------------------------------------------------------------
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?请先在 deploy/.env.production 设置 MYSQL_ROOT_PASSWORD}"
+      MYSQL_DATABASE: media_share
+      MYSQL_USER: "${MYSQL_USER:-media_app}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?请先在 deploy/.env.production 设置 MYSQL_PASSWORD}"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --max-connections=200
+    volumes:
+      # MySQL 数据目录（含系统表、业务表；不含上传文件/备份）
+      - ./data/mysql:/var/lib/mysql
+      # 只在 data/mysql 为空（首次初始化）时执行；单文件挂载，确保只跑 01_schema.sql，
+      # 不会误跑 sql/00_drop_all.sql 或旧库迁移 02_security_hardening_migration.sql。
+      - ../sql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      # mysqladmin ping 在 access denied 时也返回 0（只要 mysqld 已可连接），
+      # 因此无需把 root 密码放进命令/进程参数。
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 --protocol=TCP --silent
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    networks:
+      - aaalife
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # --------------------------------------------------------------------------
+  # 后端：deploy/backend.Dockerfile 多阶段构建（Maven → JRE 17），
+  # 以非 root UID 10001 运行；上传/临时/日志目录由 up.sh 创建并 chown 10001:10001。
+  # 健康检查走公开的 GET /api/meta/upload-rules（不依赖数据库，仅证明进程可用；
+  # 数据库表/行数由 verify.sh 另行校验）。
+  # --------------------------------------------------------------------------
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    image: aaalife-backend:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8080"
+      # 容器内固定连接 db:3306；库名固定 media_share（与 schema / MYSQL_DATABASE 一致）。
+      DB_URL: "jdbc:mysql://db:3306/media_share?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+      DB_USERNAME: "${MYSQL_USER:-media_app}"
+      DB_PASSWORD: "${MYSQL_PASSWORD:?请先在 deploy/.env.production 设置 MYSQL_PASSWORD}"
+      UPLOAD_DIR: /data/uploads
+      MULTIPART_TEMP_DIR: /data/multipart-tmp
+      LOG_FILE: /data/logs/aaalife-backend.log
+      JWT_SECRET: "${JWT_SECRET:?请先在 deploy/.env.production 设置 JWT_SECRET}"
+      JWT_ACCESS_TTL_SECONDS: "${JWT_ACCESS_TTL_SECONDS:-1800}"
+      JWT_REFRESH_TTL_SECONDS: "${JWT_REFRESH_TTL_SECONDS:-604800}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-true}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
+      IMAGE_MAX_BYTES: "${IMAGE_MAX_BYTES:-52428800}"
+      VIDEO_MAX_BYTES: "${VIDEO_MAX_BYTES:-2147483648}"
+      UPLOAD_HARD_MAX_BYTES: "${UPLOAD_HARD_MAX_BYTES:-2GB}"
+      UPLOAD_HARD_MAX_REQUEST_BYTES: "${UPLOAD_HARD_MAX_REQUEST_BYTES:-2064MB}"
+      MAX_BATCH_COUNT: "${MAX_BATCH_COUNT:-20}"
+      SMTP_ENABLED: "${SMTP_ENABLED:-false}"
+      MAIL_HOST: "${MAIL_HOST:-}"
+      MAIL_PORT: "${MAIL_PORT:-465}"
+      MAIL_USERNAME: "${MAIL_USERNAME:-}"
+      MAIL_PASSWORD: "${MAIL_PASSWORD:-}"
+      MAIL_FROM: "${MAIL_FROM:-}"
+      MAIL_SSL: "${MAIL_SSL:-true}"
+      EMAIL_CODE_TTL_SECONDS: "${EMAIL_CODE_TTL_SECONDS:-600}"
+      EMAIL_CODE_COOLDOWN_SECONDS: "${EMAIL_CODE_COOLDOWN_SECONDS:-60}"
+      EMAIL_CODE_MAX_ATTEMPTS: "${EMAIL_CODE_MAX_ATTEMPTS:-5}"
+      ADMIN_USERNAME: "${ADMIN_USERNAME:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      ADMIN_NICKNAME: "${ADMIN_NICKNAME:-超级管理员}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
+      ADMIN_LOGIN_MAX_ATTEMPTS: "${ADMIN_LOGIN_MAX_ATTEMPTS:-5}"
+      ADMIN_LOGIN_WINDOW_SECONDS: "${ADMIN_LOGIN_WINDOW_SECONDS:-900}"
+      ADMIN_LOGIN_LOCK_SECONDS: "${ADMIN_LOGIN_LOCK_SECONDS:-900}"
+      # 账号级跨 IP 失败上限（安全审查 HIGH 修复）：同一管理员账号在窗口内累计失败达到该值后锁定，
+      # 防止攻击者换 IP 绕过单 IP 限流；仍保留上面的按 (username|clientIp) 限流。
+      ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS: "${ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS:-20}"
+    volumes:
+      - ./data/uploads:/data/uploads
+      - ./data/multipart-tmp:/data/multipart-tmp
+      - ./data/logs:/data/logs
+    expose:
+      - "8080"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:8080/api/meta/upload-rules || exit 1
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - aaalife
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # --------------------------------------------------------------------------
+  # Web：deploy/web.Dockerfile 构建（Node 构建 dist → Caddy 2 镜像）；
+  # Caddyfile 烘焙进镜像；仅此服务发布 80/443；/api 反代 backend:8080；
+  # 其余路径 SPA fallback 到 /index.html；/uploads/* 显式 404，上传文件绝不静态直出。
+  # Caddy 数据（ACME 证书/账户）持久化到 deploy/data/caddy，换机/重启不会重复申请证书。
+  # --------------------------------------------------------------------------
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    image: aaalife-web:local
+    restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:?请先在 deploy/.env.production 设置 SITE_ADDRESS（正式域名或临时 http://IP）}"
+      ACME_EMAIL: "${ACME_EMAIL:-}"
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      # 可选 HTTP/3（QUIC）；云安全组未放行 UDP 443 不影响 HTTPS 正常工作。
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./data/caddy/data:/data
+      - ./data/caddy/config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - aaalife
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  aaalife:
+    name: ${COMPOSE_PROJECT_NAME:-aaalife}-net
+    driver: bridge

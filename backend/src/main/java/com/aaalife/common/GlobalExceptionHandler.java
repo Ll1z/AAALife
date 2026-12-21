@@ -50,7 +50,8 @@ public class GlobalExceptionHandler {
                     code.getCode(), ex.getMessage());
         }
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(code.getHttpStatus());
-        if (code == ErrorCode.CODE_TOO_FREQUENT && ex.getData() instanceof Map<?, ?> data
+        // 42900（验证码冷却）与 42920（管理员登录限流锁定）都带 data.retryAfterSeconds + Retry-After
+        if (code.getHttpStatus() == 429 && ex.getData() instanceof Map<?, ?> data
                 && data.get("retryAfterSeconds") instanceof Number retryAfter) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, retryAfter.longValue())));
         }

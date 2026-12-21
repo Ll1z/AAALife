@@ -4,6 +4,7 @@ import com.aaalife.domain.Media;
 import com.aaalife.domain.FriendApply;
 import com.aaalife.domain.FriendRelation;
 import com.aaalife.domain.User;
+import com.aaalife.dto.admin.AdminProfileVO;
 import com.aaalife.dto.friend.FriendApplyVO;
 import com.aaalife.dto.friend.FriendUserBriefVO;
 import com.aaalife.dto.friend.FriendVO;
@@ -22,11 +23,28 @@ public class UserAssembler {
 
     /** 头像 URL 带版本参数（avatar_path 摘要前 8 位），换头像后自动失效缓存。 */
     public String avatarUrl(User user) {
-        if (user == null || user.getAvatarPath() == null || user.getAvatarPath().isBlank()) {
+        if (user == null) {
             return null;
         }
-        String version = TokenHasher.sha256Hex(user.getAvatarPath()).substring(0, 8);
-        return "/api/users/" + user.getUsername() + "/avatar?v=" + version;
+        return avatarUrl(user.getUsername(), user.getAvatarPath());
+    }
+
+    /** 头像 URL（从聚合查询行里的 username + avatar_path 计算，供管理员只读列表复用同一版本摘要规则）。 */
+    public String avatarUrl(String username, String avatarPath) {
+        if (username == null || avatarPath == null || avatarPath.isBlank()) {
+            return null;
+        }
+        String version = TokenHasher.sha256Hex(avatarPath).substring(0, 8);
+        return "/api/users/" + username + "/avatar?v=" + version;
+    }
+
+    /** 管理员当前资料（AdminProfileVO 与登录响应 admin 字段一致；不含密码等敏感字段）。 */
+    public AdminProfileVO toAdminProfileVO(User user) {
+        if (user == null) {
+            return null;
+        }
+        return new AdminProfileVO(user.getId(), user.getUsername(), user.getNickname(), user.getEmail(),
+                avatarUrl(user), user.getRole());
     }
 
     public UserPrivateVO toPrivateVO(User user) {

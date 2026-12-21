@@ -1,0 +1,86 @@
+# ============================================================================
+# AAALife · Caddy 2 生产网关（烘焙进 web 镜像：deploy/Caddyfile）
+# ----------------------------------------------------------------------------
+# 站点地址与 ACME 邮箱由 compose 注入：
+#   SITE_ADDRESS=aaalife.example.com   → 自动 HTTPS（80→443，Let's Encrypt）
+#   SITE_ADDRESS=http://1.2.3.4        → 仅 HTTP（临时验证；需 COOKIE_SECURE=false）
+# 安全要点：
+#   * 前端 dist 在 /srv；uploads 不在 /srv，且 /uploads/* 显式 404 —— 媒体只能走 /api 鉴权。
+#   * /api/** 反向代理到 backend:8080（同源，HttpOnly Cookie 无需跨域）。
+#   * 安全响应头在网关统一补齐（CSP 允许 Element Plus 的内联 style；不允许内联 script）。
+#   * 证书/ACME 账户落盘在容器 /data（= deploy/data/caddy），换机/重启不会重复申请。
+# ============================================================================
+
+{
+    email {$ACME_EMAIL:ops@example.com}
+    # 关闭 Caddy admin API（不需要运行时改配置，减少攻击面）
+    admin off
+}
+
+{$SITE_ADDRESS} {
+    encode zstd gzip
+
+    # 统一安全响应头（含反代 /api 响应；-Server 去掉 Server 标识）
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+
+    # 管理后台页面：静态 index.html 默认 index,follow；网关层再下发 noindex（前端运行时也会改 meta）。
+    # 仅匹配 /admin 与 /admin/* 的页面请求；/api/admin/* 是 JSON API，不受影响。
+    @admin_pages path /admin /admin/*
+    header @admin_pages X-Robots-Tag "noindex, nofollow"
+
+    # /api/** → 后端（含 /api/admin/**；管理员媒体 stream/download 也走鉴权反代）
+    handle /api/* {
+        reverse_proxy backend:8080 {
+            # ---- 客户端 IP 传递（安全：覆盖，不追加，绝不信任客户端自带的 XFF）----
+            # 管理员登录限流按 clientIp 计数；backend 只在 remoteAddr 为 loopback/私有地址
+            # 时才采信 X-Forwarded-For（backend 端口不发布，仅本 compose 网络可达）。
+            # 这里用 {remote_host} 直接覆盖 X-Forwarded-For / X-Real-IP，丢弃客户端传入值；
+            # 不要改成 {http.request.header.X-Forwarded-For} 或依赖 Caddy 默认追加行为。
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+            # Host 保持浏览器原始 Host（与 Caddy 默认一致；显式写出便于审阅）
+            header_up Host {host}
+            # 大文件上传、视频 Range 播放：不缓冲、放宽读写超时（与后端 30s 元数据等匹配）
+            flush_interval -1
+            transport http {
+                dial_timeout 10s
+                response_header_timeout 600s
+                read_timeout 600s
+                write_timeout 600s
+            }
+        }
+    }
+
+    # 上传文件绝不静态暴露（正常也不会进入 /srv；这里是防误配置的兜底）
+    handle /uploads/* {
+        respond "Not Found" 404
+    }
+
+    # 前端 SPA：静态资源 + history fallback（/u/:username、/admin/* 刷新不 404）
+    handle {
+        root * /srv
+        # 带哈希的 /assets/* 长缓存；其余（HTML/SPA 入口）不缓存，保证发版立即生效
+        @assets path /assets/*
+        header @assets Cache-Control "public, max-age=31536000, immutable"
+        @no-cache not path /assets/*
+        header @no-cache Cache-Control "no-cache"
+        try_files {path} /index.html
+        file_server
+    }
+
+    # 访问日志走 stdout（docker json-file 已限制 10MB×5 轮转）；不记录请求体
+    log {
+        output stdout
+        format console
+    }
+}

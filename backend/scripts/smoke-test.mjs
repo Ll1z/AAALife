@@ -1049,7 +1049,9 @@ async function main() {
   // -------------------------------------------------------------------------- 14. 管理员 token（自签真实 HS256）越权
   section('14. 管理员 Token 不能访问任何普通用户接口（40300）');
   if (adminId > 0) {
-    const adminToken = signJwt({ sub: String(adminId), username: adminUsername, role: 'ADMIN', type: 'access', jti: crypto.randomUUID(), iat: now, exp: now + 1800 });
+    // 第 3 期：管理员 logout 会递增 admin.token_version，自签 admin Access 必须带 DB 当前 tv（否则 40102 而非 40300）
+    const adminTv = Number(mysqlOne(`SELECT token_version FROM user WHERE id=${adminId}`) || 0);
+    const adminToken = signJwt({ sub: String(adminId), username: adminUsername, role: 'ADMIN', type: 'access', tv: adminTv, jti: crypto.randomUUID(), iat: now, exp: now + 1800 });
     checkError('ADMIN token → GET /api/users/me 40300', await api('GET', '/api/users/me', { token: adminToken }), 403, 40300);
     checkError('ADMIN token → 公开主页 40300', await api('GET', '/api/users/smoke_alice', { token: adminToken }), 403, 40300);
     checkError('ADMIN token → 公开 upload-rules 40300', await api('GET', '/api/meta/upload-rules', { token: adminToken }), 403, 40300);

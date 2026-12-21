@@ -2,7 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { pinia } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
-import { resolveSafeRedirect } from './redirect'
+import { useAdminStore } from '@/stores/admin'
+import { resolveSafeAdminRedirect, resolveSafeRedirect } from './redirect'
+import { setRobotsNoindex } from '@/utils/robots'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -12,6 +14,10 @@ declare module 'vue-router' {
     chrome?: boolean
     /** 需要普通用户登录；游客访问时跳转登录页并携带 redirect 回跳地址（第 2 期 /friends） */
     requiresAuth?: boolean
+    /** 第 3 期：管理员后台区域（独立 admin 会话、无 SiteHeader、noindex） */
+    adminArea?: boolean
+    /** 第 3 期：需要管理员登录（/admin/**，/admin/login 除外） */
+    requiresAdmin?: boolean
   }
 }
 
@@ -47,6 +53,49 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '拾光主页' },
   },
   {
+    path: '/admin/login',
+    name: 'admin-login',
+    component: () => import('@/views/admin/AdminLoginView.vue'),
+    meta: { title: '管理台登录', chrome: false, adminArea: true },
+  },
+  {
+    path: '/admin',
+    component: () => import('@/layouts/AdminLayout.vue'),
+    meta: { chrome: false, adminArea: true, requiresAdmin: true },
+    children: [
+      {
+        path: '',
+        name: 'admin-overview',
+        component: () => import('@/views/admin/AdminOverviewView.vue'),
+        meta: { title: '数据总览' },
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/views/admin/AdminUsersView.vue'),
+        meta: { title: '用户总览' },
+      },
+      {
+        path: 'media',
+        name: 'admin-media',
+        component: () => import('@/views/admin/AdminMediaView.vue'),
+        meta: { title: '全部素材' },
+      },
+      {
+        path: 'friends',
+        name: 'admin-friends',
+        component: () => import('@/views/admin/AdminFriendsView.vue'),
+        meta: { title: '好友管理' },
+      },
+      {
+        path: ':pathMatch(.*)*',
+        name: 'admin-not-found',
+        component: () => import('@/views/admin/AdminNotFoundView.vue'),
+        meta: { title: '页面不存在' },
+      },
+    ],
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
@@ -67,6 +116,27 @@ export const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  // 第 3 期：管理后台使用独立 admin store，绝不调用普通用户 auth.initialize()。
+  if (to.meta.adminArea) {
+    const admin = useAdminStore(pinia)
+    await admin.initialize()
+
+    // /admin/login 公开；已登录管理员 → 安全 redirect（仅 /admin 开头）或总览
+    if (to.name === 'admin-login') {
+      if (admin.isAuthenticated) {
+        return resolveSafeAdminRedirect(to.query.redirect) ?? { name: 'admin-overview' }
+      }
+      return true
+    }
+
+    // /admin/**（含管理员 404）：未登录管理员 → 管理台登录并携带 redirect
+    if (to.meta.requiresAdmin && !admin.isAuthenticated) {
+      return { name: 'admin-login', query: { redirect: to.fullPath } }
+    }
+    return true
+  }
+
+  // 以下为第 1/2 期普通用户前台的原有逻辑，保持不变
   const auth = useAuthStore(pinia)
   // 首次进入任何页面都先等待启动时 refresh 完成，确保 isSelf / 登录态判断准确
   await auth.initialize()
@@ -94,8 +164,16 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
+  // 管理台页面 noindex；离开管理台恢复 index
+  const isAdmin = Boolean(to.meta.adminArea)
+  setRobotsNoindex(isAdmin)
+
   // 主页标题在拿到资料后由 ProfileView 设置（包含昵称）；query 变化时不要重置标题
   if (to.name === 'profile') return
   const title = typeof to.meta.title === 'string' ? to.meta.title : ''
+  if (isAdmin) {
+    document.title = title ? `${title} · AAALife 管理台` : 'AAALife 管理台'
+    return
+  }
   document.title = title ? `${title} · AAALife 拾光集` : 'AAALife · 拾光集'
 })

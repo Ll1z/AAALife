@@ -20,12 +20,13 @@ import java.io.IOException;
  * JWT 认证过滤器：
  *
  * <ol>
- *   <li>Access Token 读取顺序：Authorization: Bearer 头 → access_token Cookie（Path=/api）。</li>
+ *   <li>Access Token 读取顺序：普通接口 Authorization: Bearer 头 → access_token Cookie（Path=/api）；
+ *       管理员接口 Authorization: Bearer 头 → admin_access_token Cookie（Path=/api/admin）。两套 Cookie 互不混用。</li>
  *   <li>无 Token：匿名放行，由 AuthInterceptor 决定是否 40100（@PublicApi 接口即游客）。</li>
  *   <li>有 Token 但过期/无效：即使目标是 @PublicApi 接口也直接返回 40101/40102，
- *       方便前端收到 401 后刷新再重试；/api/auth/** 公开端点不解析旧 Token。</li>
+ *       方便前端收到 401 后刷新再重试；/api/auth/** 与 /api/admin/auth/** 公开域不解析旧 Token。</li>
  *   <li>管理员 Token 只能访问 /api/admin/**；访问其他业务接口（含公开主页）返回 40300。</li>
- *   <li>普通用户 Token 访问 /api/admin/** 返回 40300。</li>
+ *   <li>普通用户 Token 访问 /api/admin/** 返回 40300；/api/admin/** 响应统一 Cache-Control: no-store。</li>
  * </ol>
  *
  * <p>不作为 @Component 自动注册，而是在 WebConfig 中通过 FilterRegistrationBean 单次注册，
@@ -54,12 +55,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         String path = pathWithinApplication(request);
+        boolean adminPath = isAdminPath(path);
+        if (adminPath) {
+            // docs/13：所有管理员接口响应（含认证/错误/stream/download）一律 no-store，禁止缓存
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        }
         if (!isApiPath(path) || "OPTIONS".equalsIgnoreCase(request.getMethod()) || isAuthExempt(path)) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String token = resolveAccessToken(request);
+        String token = adminPath ? resolveAdminAccessToken(request) : resolveAccessToken(request);
         if (token == null) {
             // 游客：交给 AuthInterceptor 判断接口是否 @PublicApi
             filterChain.doFilter(request, response);
@@ -92,7 +98,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            boolean adminPath = isAdminPath(path);
             if (user.getRole() == Role.ADMIN && !adminPath) {
                 writeError(response, ErrorCode.FORBIDDEN, "管理员账号不能访问普通用户接口");
                 return;
@@ -127,6 +132,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return cookieService.readAccessCookie(request);
     }
 
+    /**
+     * 管理员路径读取 Access Token：优先 Authorization: Bearer，其次 admin_access_token Cookie。
+     * 绝不读取普通用户 access_token Cookie（两套 Cookie Path 隔离 + 读取隔离）。
+     */
+    private String resolveAdminAccessToken(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header != null && !header.isBlank()) {
+            String trimmed = header.trim();
+            if (trimmed.length() > 7 && trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                return trimmed.substring(7).trim();
+            }
+            // 非 Bearer/空 Bearer：作为无效凭证处理（40102），不再回退管理员 Cookie
+            return trimmed;
+        }
+        return cookieService.readAdminAccessCookie(request);
+    }
+
     private String pathWithinApplication(HttpServletRequest request) {
         String uri = request.getRequestURI();
         String contextPath = request.getContextPath();
@@ -143,8 +165,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /**
      * /api/auth/** 为认证公开域：登录/注册/刷新/退出/发码/重置密码都忽略旧 Access Token。
      * 唯一例外是修改密码（需要登录）——必须正常校验 Access Token。
+     * /api/admin/auth/** 为管理员认证公开域（登录/刷新/退出）：同样忽略旧 Access Token。
      */
     private boolean isAuthExempt(String path) {
+        if (path.startsWith("/api/admin/auth/")) {
+            return true;
+        }
         return path.startsWith("/api/auth/") && !CHANGE_PASSWORD_PATH.equals(path);
     }
 

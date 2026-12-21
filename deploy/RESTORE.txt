@@ -1,0 +1,44 @@
+AAALife 整站迁移包 · 恢复速查（RESTORE.txt）
+================================================================
+本包内含：数据库 dump（backup.sql.gz）、上传文件（uploads.tar.gz）、
+源码（source.tar.gz，仅迁移包）、manifest.json（sha256/行数）、
+RESTORE.txt；若用了 --with-config，还含 config/.env.production 与 config/Caddyfile。
+
+【安全】包内含用户私密照片/视频（明文）；--with-config 还含数据库/JWT/管理员/SMTP 明文密钥。
+  请通过 scp/SFTP/私有对象存储传输，归档权限保持 600；不要上传公开网盘/提交 Git/贴群。
+
+【新机恢复（推荐）】
+ 1. 安装 Docker Engine + Compose v2；确认 80/443/tcp 空闲，云安全组放行 80/443（443/udp 可选）。
+    不要开放 3306、8080；不要在本机 dev MySQL 上执行任何恢复。
+ 2. 取得工程（二选一）：
+    a) git clone <仓库地址> /opt/aaalife && cd /opt/aaalife && git checkout <manifest.gitCommit>
+    b) 用本包内的 source.tar.gz 引导（没有 git 仓库时）：
+       mkdir -p /opt/aaalife && tar -xzf aaalife-migration-<UTC>.tar.gz -C /tmp/aaalife-boot source.tar.gz
+       tar -xzf /tmp/aaalife-boot/source.tar.gz -C /opt/aaalife
+ 3. 把迁移包与 .sha256 传到新机（如 /root/），在归档所在目录核对：
+       sha256sum -c aaalife-migration-<UTC>.tar.gz.sha256
+ 4. 执行恢复（首次构建镜像需数分钟；新机不要先对空盘跑 up.sh）：
+       sudo /opt/aaalife/deploy/import-migration.sh --archive /root/aaalife-migration-<UTC>.tar.gz
+    * 若新机没有 deploy/.env.production 且包内含配置：脚本会先还原配置并暂停(exit 2)，
+      打印配置摘要；如新域名/端口与旧机不同，编辑 SITE_ADDRESS / ACME_EMAIL /
+      CORS_ALLOWED_ORIGINS 后重跑（无需修改则直接重跑）。也可事先自行创建 env。
+    * 若新机已有数据：脚本默认拒绝覆盖；确认覆盖加 --force（会先自动做 pre-restore 备份）。
+    * 其他常用：--skip-source（不还原源码）、--no-start（只恢复数据不启动）、
+      --skip-build（跳过显式镜像构建）、--use-packaged-env（用包内配置覆盖本机 env）、
+      --wait-http N（DNS 已指向新机时导入后直接公网校验）。详见 --help。
+ 5. 切 DNS：把域名的 A/AAAA 记录指向新机公网 IP（旧机应用已停；TTL 越短越好）。
+    等 DNS 生效，Caddy 自动申请 Let's Encrypt 证书（sudo ./deploy/logs.sh web 观察）。
+ 6. 校验（含公网 HTTP/安全头/管理员门禁；--admin-check 做一次管理员登录）：
+       cd /opt/aaalife
+       sudo ./deploy/verify.sh --wait 180 --admin-check
+    如脚本提示了另存的 manifest 路径，可加 --manifest <deploy/backups/restore-...-manifest.json>
+    再次比对 DB 行数与 uploads 数量。
+ 7. 手工验收：普通用户登录；私密素材预览/下载；/admin/login；上传 1 个小文件并确认可见。
+    新机稳定运行前保留旧机与旧数据；确认后再销毁旧机/旧磁盘（含用户数据，请按合规要求擦除）。
+
+【常见提醒】
+ - 管理员口令来自旧数据库（BCrypt 哈希随 dump 恢复）；修改 .env.production 的 ADMIN_PASSWORD
+   不会覆盖已有管理员。忘记口令见 docs/14「管理员初始化与改密」。
+ - 迁移包默认要求停写（down.sh --app-only）；--online 在线导出可能 DB 与 uploads 有少量不一致。
+ - 旧机导出前先停应用，导出后立即把包复制到旧服务器之外并在异地核对 sha256。
+ - 详细 runbook、回滚、演练、排障：docs/14-部署与迁移.md；脚本帮助：deploy/*.sh --help。

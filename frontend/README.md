@@ -1,4 +1,4 @@
-# AAALife · 拾光集 — 前端（第 1 期 + 第 2 期好友体系）
+# AAALife · 拾光集 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）
 
 > **开源仓库说明**：本仓库不包含 `.npmrc` 的本机缓存配置（原 `cache=F:/AAALife-dev/npm-cache` 已随 `.npmrc` 一起 gitignore）；克隆后 `npm install` 使用默认缓存即可，本机可用 `npm_config_cache` 环境变量覆盖。下文出现的 F 盘路径均为本机实测环境示例。
 
@@ -7,6 +7,8 @@
 视觉主题为原创的暖纸色 / 陶土橘 / 鼠尾草绿「手账 · 拾光集」：玻璃感胶囊导航、按用户名取色的原创 SVG 风景封面、拍立得拼贴登录画报、拍立得式素材卡片与深色影院感预览舞台。未使用任何外部图片、字体 CDN 或第三方 UI 模板。
 
 第 2 期在既有主页、素材与鉴权之上新增「好友体系」：`/friends` 好友管理页（我的好友 / 好友申请）、主页好友关系操作（加好友 / 同意 / 拒绝 / 撤销 / 删除好友）与登录用户顶部「好友」入口；好友关系决定 FRIENDS 素材是否可见，全部可见性与权限仍以后端为准。
+
+第 3 期新增**独立管理员后台**：`/admin/login` 与 `AdminLayout` 下的 `/admin`（概览）、`/admin/users`、`/admin/media`（含 PRIVATE、图片/视频预览与下载）、`/admin/friends`；深墨 / 暖金 / 纸感视觉、独立 admin store/axios/refresh/守卫，不复用普通用户会话，用户前台不提供任何管理台入口。
 
 ---
 
@@ -38,35 +40,47 @@ npm run preview           # 本地预览生产构建（:4173，同样带 /api �
 frontend/
 ├─ .env.example              # VITE_API_TARGET 示例
 ├─ .npmrc                    # npm 缓存指向 F 盘（本机）
-├─ index.html                # 中文 lang / viewport / theme-color / SVG favicon
+├─ index.html                # 中文 lang / viewport / theme-color / SVG favicon / robots meta
 ├─ vite.config.ts            # Vue 插件、@ 别名、0.0.0.0:5173、/api 代理、分包
 ├─ tsconfig.json             # strict + noUnusedLocals + Bundler resolution
 ├─ public/favicon.svg        # 品牌标记 favicon（原创 SVG）
 └─ src/
-   ├─ main.ts                # 挂载、Element Plus 中文包、注入 HTTP 鉴权桥、启动 refresh
-   ├─ App.vue                # 氛围背景、启动引导、顶部导航/页脚、路由过渡、全局修改密码弹窗
+   ├─ main.ts                # 挂载、注入用户/管理员两套 HTTP 鉴权桥；/admin 入口不启动用户 refresh
+   ├─ App.vue                # 用户前台壳（氛围/导航/页脚/修改密码弹窗）与独立管理台壳（深墨启动过渡）
    ├─ env.d.ts
-   ├─ types/api.ts           # 严格按 docs/02（第 1 期）与 docs/10（第 2 期好友）契约声明的 VO / Payload 等
+   ├─ types/api.ts           # docs/02（第 1 期）与 docs/10（第 2 期好友）契约类型
+   ├─ types/admin.ts         # docs/13（第 3 期管理员）契约类型：AdminProfileVO/AuthResult/Overview/User/Media/Friend/Apply 等
    ├─ api/
    │  ├─ http.ts             # Axios 实例、ApiError、错误归一化、401 单飞刷新 + 重试、AuthBridge
    │  ├─ auth.ts             # email-code / register / login / refresh(裸 axios) / logout / reset / change
    │  ├─ users.ts            # 资料、头像、主页、主页素材列表
    │  ├─ media.ts            # upload-rules、upload、PATCH、DELETE、详情
-   │  └─ friends.ts          # 第 2 期：好友列表/申请/关系状态、发送/同意/拒绝/撤销/删除好友
+   │  ├─ friends.ts          # 第 2 期：好友列表/申请/关系状态、发送/同意/拒绝/撤销/删除好友
+   │  └─ admin.ts            # 第 3 期：独立 adminHttp、AdminAuthBridge、admin refresh 裸请求、认证/总览/用户/素材/好友/申请 API
    ├─ stores/
    │  ├─ index.ts            # 共享 Pinia 实例
-   │  └─ auth.ts             # accessToken 仅内存、user、initialized、单飞 refreshSession、initialize、login/register/logout/changePassword
+   │  ├─ auth.ts             # 用户会话：accessToken 仅内存、initialized、单飞 refreshSession、login/register/logout/changePassword
+   │  └─ admin.ts            # 第 3 期管理员会话（独立）：admin accessToken 仅内存、单飞 refreshSession、initialize、login/logout
    ├─ router/
-   │  ├─ index.ts            # history 路由（含 /friends requiresAuth + 登录 redirect 回跳）、root 重定向、标题、滚动策略
-   │  └─ redirect.ts         # 仅允许站内相对路径的安全 redirect（防开放重定向）
+   │  ├─ index.ts            # history 路由；/friends requiresAuth；/admin/** 独立 requiresAdmin 守卫；标题/robots/滚动策略
+   │  └─ redirect.ts         # 用户安全 redirect + 管理员安全 redirect（仅 /admin 开头且排除 /admin/login）
    ├─ composables/           # 验证码 60s 倒计时、退出登录、修改密码弹窗单例
-   ├─ utils/                 # 时间/大小格式化、校验规则、可见范围常量、剪贴板、下载、头像校验、字段错误映射、好友确认框/动作类型
-   ├─ styles/                # tokens 设计变量、base 基础与响应式栅格、element 主题覆盖、auth 表单、dialogs 弹窗排版
+   ├─ utils/                 # 时间/大小/校验/可见范围/剪贴板/下载等 + friends.ts + admin.ts（标签/样式/查询解析）+ robots.ts
+   ├─ styles/                # tokens、base、element、auth、dialogs，以及 admin.css（第 3 期深墨/暖金管理台样式）
+   ├─ layouts/
+   │  └─ AdminLayout.vue     # 第 3 期管理台独立布局：侧栏/移动端横向导航、管理员、退出、返回用户版、只读标识
    ├─ views/
    │  ├─ LoginView.vue       # 登录 / 注册双 Tab（与 ?tab=register 同步；发送验证码倒计时；字段错误）
    │  ├─ ResetPasswordView.vue # 忘记密码（RESET_PASSWORD 验证码；中性提示；成功回登录）
    │  ├─ ProfileView.vue     # 统一主页：本人 / 他人 / 游客；筛选、排序、分页、编辑、删除、预览；第 2 期好友状态与操作
    │  ├─ FriendsView.vue     # 第 2 期好友管理：我的好友 / 好友申请（?tab=requests）；骨架/空/错态、响应式
+   │  ├─ admin/
+   │  │  ├─ AdminLoginView.vue   # 管理台登录（40120/42920 倒计时/字段错误/安全 redirect/返回用户版；无默认账号）
+   │  │  ├─ AdminOverviewView.vue # 总览：全部 overview 字段、最近上传 5、快捷入口、刷新/骨架/错态
+   │  │  ├─ AdminUsersView.vue   # 用户总览：搜索/分页/角色徽章/查看素材→/admin/media?userId=
+   │  │  ├─ AdminMediaView.vue   # 全部素材：keyword/userId/visibility/type/sort/page URL 同步、PRIVATE、预览/下载
+   │  │  ├─ AdminFriendsView.vue # 好友关系 / 好友申请（?tab=applies）、状态筛选、搜索、分页、只读
+   │  │  └─ AdminNotFoundView.vue # 管理台 404（管理员布局内）
    │  ├─ NotFoundView.vue    # 404 页面
    │  └─ RootView.vue        # / 守卫重定向时的过渡
    └─ components/
@@ -84,7 +98,11 @@ frontend/
       ├─ EditProfileDialog.vue / EditMediaDialog.vue / ChangePasswordDialog.vue
       ├─ PaginationBar.vue   # 自定义分页（桌面页码 / 手机「第 x / y 页」）
       ├─ EmptyState.vue      # 空/筛选无结果/网络错误/404/私密 的原创插画空态
-      └─ MediaGridSkeleton.vue
+      ├─ MediaGridSkeleton.vue
+      └─ admin/
+         ├─ AdminPagination.vue # 管理台深墨/暖金分页（桌面页码 + 手机第 x/y 页 + 总数）
+         ├─ AdminState.vue      # 管理台深色空态 / 筛选无结果 / 错误态
+         └─ AdminMediaPreview.vue # 素材只读预览弹窗（图片/视频 admin streamUrl、元信息、下载原文件、失败重试、焦点/滚动/Esc）
 ```
 
 ---
@@ -100,6 +118,8 @@ frontend/
 | `/reset-password` | 忘记密码：邮箱 + 验证码 + 新密码 + 确认；成功提示并回 `/login` |
 | `/u/:username` | 统一主页；`isSelf` + 登录态决定本人 / 他人 / 游客 UI |
 | `/friends` | 第 2 期好友管理页（需登录）：游客被守卫送往 `/login?redirect=/friends`（保留 `?tab=requests` 等 query），登录后安全回跳；「我的好友 / 好友申请」与 URL 同步 |
+| `/admin/login` | 第 3 期管理台登录（公开、无用户 SiteHeader）：已登录管理员 → 安全回跳（仅 `/admin` 开头）或 `/admin`；游客/普通用户可打开登录页；不提供注册/找回密码；40120 错误 / 42920 锁定倒计时 |
+| `/admin` | `AdminLayout` → `AdminOverviewView`（`requiresAdmin`）：游客/普通用户 → `/admin/login?redirect=/admin`；子路由 `/admin/users`、`/admin/media`、`/admin/friends`、管理台 404 |
 | 未匹配 | 原创 404 页：回到首页（/登录页）、返回上一页 |
 
 ### 登录 / 注册 / 重置密码
@@ -137,6 +157,19 @@ frontend/
   - 好友状态加载失败时显示「好友状态加载失败，重试」（不阻断主页）；游客访问公开主页不请求好友接口。
 - **状态 / 可访问性**：好友页/申请区均有骨架、空态、错误重试；Tab 使用 `role=tablist/tab/tabpanel` + `aria-selected/aria-controls`；`aria-live` 播报加载/数量；删除确认文案、操作 Toast 均中文；全部内容 `{{ }}` 插值，无 `v-html`。已在 1440、820、390、360 宽度验证无横向溢出。
 
+### 管理员后台（第 3 期）
+
+- **独立入口与视觉**：`/admin/login` + `AdminLayout`（`/admin` 概览、`/admin/users`、`/admin/media`、`/admin/friends`、管理台 404）。深墨 / 暖金 / 纸感主题（`styles/admin.css`、`--adm-*` 变量，完全独立于用户前台暖纸主题）；桌面左侧栏 + 顶部面包屑/只读徽标，≤960 收为顶部品牌 + 横向可滚导航 + 账户/退出/返回用户版；不显示 SiteHeader / SiteFooter / 用户弹窗 / 用户菜单，**不给用户前台添加任何管理入口**。管理台页面设置 `noindex,nofollow`（离开即恢复 index），`document.title` 统一含「管理台」。
+- **独立会话与 HTTP**：`stores/admin.ts` + `api/admin.ts`；`admin accessToken` 只存内存，不写 localStorage/sessionStorage；独立 `adminHttp`（baseURL `/api`、withCredentials、Bearer admin token 注入、401 单飞 admin refresh 重试、失败清 session 并由 bridge 跳 `/admin/login?redirect=...`）；`POST /api/admin/auth/refresh` 使用裸 axios（凭 `admin_refresh_token` Cookie，Path=/api/admin/auth）；`/admin/auth/login|refresh|logout` 不附旧 Bearer、不触发自动刷新/循环；普通用户 `accessToken`/`auth store` 不参与 admin 鉴权。管理员 `admin_access_token` Cookie（Path=/api/admin）仅用于 admin API 与 stream/download；`admin_refresh_token` 仅用于 `/api/admin/auth`。退出：`POST /admin/auth/logout` → 清 admin store → `/admin/login`（后端清 Cookie 并撤销 refresh）。
+- **路由与守卫**：`/admin/login` 公开；已登录管理员访问 login → 安全 redirect（只接受 `/admin` 开头站内路径，排除 `/admin/login`、外部地址、反斜杠、控制字符）或 `/admin`；`/admin/**` 要求管理员登录：游客/普通用户 → `/admin/login?redirect=<fullPath>`，登录成功安全回跳；直接进入 `/admin/**` 时 main.ts 不启动普通用户 `auth.initialize()`，进入 `/admin/**` 先 `adminStore.initialize()`（POST `/api/admin/auth/refresh`）；普通路由的第 1/2 期 `auth.initialize()` 与守卫逻辑保持不变。
+- **AdminLoginView**：管理员用户名 + 密码（可切换显示）；`40120` 显示统一错误「管理员用户名或密码错误」；`42920` 显示服务端 message + `retryAfterSeconds` 倒计时并禁用提交；`40001 fieldErrors` 定位字段；成功后安全回跳；不显示注册/找回密码，不展示默认管理员账号/密码，无 query 密码；保留「返回用户版」；按钮 busy 防重。
+- **AdminOverviewView**：`GET /api/admin/overview` 全部字段（用户总数/普通用户/管理员/7 日新增、素材总数/图片/视频/占用空间、公开/仅好友/私密、好友对数、待处理/总申请数、服务器时间原值与中文格式）；最近上传 5 条（`GET /api/admin/media?page=1&size=5&sort=NEWEST`，缩略/类型/标题/所属用户/时间/可见性，可预览）；快捷入口（用户总览 / 全部素材 / 好友关系）；刷新按钮；首屏骨架、总览失败错误重试、局部刷新失败行内提示 + 重试。
+- **AdminUsersView**：`GET /api/admin/users`，搜索（用户名/昵称/邮箱，`keyword`）、分页（`page`，`size=20`）同步 URL；列：头像/昵称/@username/邮箱/角色徽章/素材数/好友数/注册时间/查看素材；点击「查看素材」→ `/admin/media?userId=<id>`；桌面 table + ≤760 移动端卡片；只读（无编辑/禁用/删除）；骨架/空态/筛选空态/错误重试。
+- **AdminMediaView**：`GET /api/admin/media`；关键词、所属用户（从用户页带入 `userId`，显示含昵称/ID 的 chip 可清除）、可见性（全部/PUBLIC/FRIENDS/PRIVATE）、类型（全部/图片/视频）、排序（最新/最早）、分页全部同步 URL（`keyword/userId/visibility/type/sort/page`，刷新保持）；**管理员可见全部三档（含 PRIVATE）**；卡片展示缩略图（图片 admin `streamUrl` `<img>`，视频占位/提示）、标题、类型/大小、可见性 chip、所属用户、上传时间；操作「预览」「下载原文件」；`清空全部筛选` 在任意筛选/排序生效时出现。只读：无上传/编辑/删除按钮。
+- **AdminMediaPreview**：只读弹窗（`role=dialog`、`aria-modal`），图片 `<img :src="streamUrl">` / 视频 `<video controls playsinline preload="metadata" :src="streamUrl">`，依赖 `admin_access_token` Cookie（Path=/api/admin）访问 `/api/admin/media/{id}/stream`；显示标题、描述、所属用户（头像/昵称/@username/邮箱，可跳该用户素材）、ID、类型/MIME、可见性、文件大小、原始文件名、上传/更新时间；「下载原文件」用 `downloadUrl`；图片/视频加载失败均有「重新加载」；遮罩/关闭按钮/Esc 关闭，打开锁 body 滚动并管理焦点；桌面两栏、移动端上下堆叠。
+- **AdminFriendsView**：两个 Tab `好友关系 / 好友申请` 与 `?tab=applies` 同步（默认关系；切回去掉 `tab`；支持刷新保持与左右方向键）；公共搜索（匹配双方用户名/昵称/邮箱）与分页同步 URL。关系：`GET /api/admin/friends`（每对仅一条去重，`userA ↔ userB` 头像/昵称/@username/邮箱 + 成为好友时间 + 关系 ID）；申请：`GET /api/admin/friend-applies`，状态筛选 `PENDING/ACCEPTED/REJECTED/CANCELLED`（全部状态可查）、显示 from → to、状态 chip（待处理/已同意/已拒绝/已撤销）、申请/更新时间；搜索、状态、分页均同步 URL 并支持刷新保持。桌面 table + ≤760 卡片；只读，无同意/拒绝/撤销/删除操作按钮；骨架/空/筛选空/错误重试。
+- **可访问性 / 响应式**：管理台全部图标按钮含 `aria-label`/`title`，Tab 使用 `role=tablist/tab/tabpanel` + `aria-selected/aria-controls`，分页按钮「上一页/下一页/第 N 页」，可编辑区域 `focus-visible` 金色描边，`aria-live` 列表状态；`prefers-reduced-motion` 关闭过渡/骨架动画；1440 / 390 / 360 宽度验证无横向溢出，移动端列表为单列卡片、筛选控件自适应；无 `v-html`、无外部资源。
+
 ### 批量上传弹窗（本人）
 
 - 打开即 `GET /api/meta/upload-rules`；加载中 / 失败+重新加载；规则全部来自接口（扩展名、图片/视频上限、`maxBatchCount`、`accept`），`videoMaxBytes=-1` 视为不限。
@@ -166,6 +199,8 @@ frontend/
 - `redirect` 仅接受站内相对路径（拒绝 `//`、反斜杠、控制字符、`/login`、`/reset-password`、`/`）。
 - 退出：`POST /api/auth/logout` 后必清本地态（网络异常也会清）；已在公开主页则留在原页并重载游客视图。登录/注册/刷新响应均写回 store。
 - 全局 `ApiError` 归一化：网络/超时错误有中文兜底，优先展示服务端 message；`fieldErrors`、`retryAfterSeconds` 均保留；`42900`、`40001/40010/40012/40110/40310/40900/40901/40401/40402/40302/413/415` 均有针对性处理。
+- **第 3 期管理员独立鉴权**（与上述用户鉴权互不混用）：`api/admin.ts` 的 `adminHttp` 只读取 `adminStore.accessToken`；`/admin/auth/login|refresh|logout` 为 auth-free 端点，不附旧 Bearer、不触发自动刷新；其余 admin 请求（`GET /admin/overview`、`/admin/users`、`/admin/media`、`/admin/friends`、`/admin/friend-applies` 等）401 → `adminStore.refreshSession()` 单飞 POST `/admin/auth/refresh` → 成功重试一次；失败清空 admin store 并提示「管理员登录状态已过期，请重新登录」→ `/admin/login?redirect=<当前 admin 路径>`。`main.ts` 对直接进入 `/admin/**` 的启动不调用普通用户 `auth.initialize()`；admin 路由守卫只调用 `adminStore.initialize()`；`App.vue` 管理台分支不渲染 SiteHeader/SiteFooter/用户弹窗/暖纸背景。管理员退出调用 `POST /admin/auth/logout`（清管理员 Cookie、撤销 refresh、递增 admin `token_version`）后清内存并回 `/admin/login`。
+- 第 3 期安全约束：admin accessToken 仅在内存；不写 localStorage/sessionStorage；页面不展示/记录管理员密码；限流 42920 仅用不存在用户名测试，不影响真实 admin；`/admin/login` 的 redirect 只允许 `/admin` 开头站内路径（排除 `/admin/login`、`//`、反斜杠、控制字符、外部 origin）。
 
 ### 设计 / 响应式 / 可访问性
 
@@ -178,7 +213,7 @@ frontend/
 
 ## 4. 与契约的对照与特别说明
 
-- 接口字段严格按 [`docs/02-接口文档-第1期.md`](../docs/02-接口文档-第1期.md) 与 [`docs/10-第2期-好友体系.md`](../docs/10-第2期-好友体系.md)：`ApiResponse{code,message,data}`、`AuthResult{accessToken,tokenType,expiresIn,user}`、`UserPrivateVO/UserPublicVO`、`MediaVO`、`PageResult`、`UploadRules` 等；第 2 期 `FriendVO`、`FriendApplyVO{fromUser,toUser,...}`、`FriendUserBriefVO`、`FriendStatusVO{status,pendingRequestId,becameFriendsAt}`、`GET /friends`→`{items,total}`、`GET /friends/requests`→`{incoming,outgoing}`；无自造字段（仅前端本地状态字段不入接口）。
+- 接口字段严格按 [`docs/02-接口文档-第1期.md`](../docs/02-接口文档-第1期.md)、[`docs/10-第2期-好友体系.md`](../docs/10-第2期-好友体系.md) 与 [`docs/13-第3期-管理员后台.md`](../docs/13-第3期-管理员后台.md)：`ApiResponse{code,message,data}`、`AuthResult{accessToken,tokenType,expiresIn,user}`、`UserPrivateVO/UserPublicVO`、`MediaVO`、`PageResult`、`UploadRules` 等；第 2 期 `FriendVO`、`FriendApplyVO{fromUser,toUser,...}`、`FriendUserBriefVO`、`FriendStatusVO{status,pendingRequestId,becameFriendsAt}`、`GET /friends`→`{items,total}`、`GET /friends/requests`→`{incoming,outgoing}`；第 3 期 `AdminProfileVO`、`AdminAuthResult{accessToken,tokenType,expiresIn,admin}`、`AdminOverviewVO`、`AdminUserVO`、`AdminMediaVO{owner,...streamUrl,downloadUrl}`、`AdminFriendVO{userA,userB,createdAt}`、`AdminFriendApplyVO`；无自造字段（仅前端本地状态字段不入接口）。
 - 列表接口不传非法枚举；`type/sort/page/size` 与契约一致（`size=12`）；所有请求由 `/api` 开头，经 Vite 代理同源。
 - `PATCH /api/media/{id}` 在编辑弹窗与快速改可见范围时始终发送完整三字段。
 - 上传：文件表单顺序 `file → visibility → title → description`；标题空白时不传，让后端按原文件名兜底；描述为空串也显式传；不并发超过 2。
@@ -186,7 +221,8 @@ frontend/
 - 主页地址复制使用 `location.origin + homepagePath`（`homepagePath` 缺失时回退 `/u/{username}`）。
 - 第 2 期删除好友路径参数是**对方 userId**（`DELETE /api/friends/{userId}`），不是申请 id / 关系 id；同意/拒绝/撤销均为 `POST /friends/requests/{id}/accept|reject|cancel`；发送申请 `POST /friends/requests {toUserId}`；链接与展示统一使用接口返回的 username（保留大小写）、路径 `/u/{username}` 由后端大小写不敏感匹配。
 - 不把 409/403/404 当普通前端校验：服务端 `message` 原样展示后重拉 `profile + friend status + 素材列表` 或两个申请列表，状态机以服务端结果为准；`pendingRequestId` 缺失时不盲发动作，提示「好友申请状态已变化，正在刷新…」并重拉状态。
-- 未实现（按契约不属于第 1 期 / 第 2 期任务范围）：评论、点赞、收藏、私信、好友搜索/分组/拉黑、管理员后台；好友体系只实现 docs/10 的好友列表、申请收发/处理/撤销、关系状态与主页操作；也未做前端伪权限矩阵（只按 `isSelf`/登录态/`status` 显示控件，全部数据由后端过滤/鉴权）。
+- 第 3 期管理台只读且字段严格对齐 docs/13：总览 `GET /admin/overview` 全字段；用户 `GET /admin/users`（含管理员自己，keyword 匹配 username/nickname/email）；素材 `GET /admin/media`（全部可见性，含 PRIVATE；keyword 匹配标题/描述/原始文件名/所属用户；`userId/visibility/type/sort/page/size` 合法枚举）；好友 `GET /admin/friends` 每对一条去重；申请 `GET /admin/friend-applies` 支持 status 全部历史状态；全部写操作（除 auth）均未实现。素材预览/视频流直接使用接口返回的 `streamUrl/downloadUrl`，不拼 token，依赖 HttpOnly `admin_access_token` Cookie（Path=/api/admin）；下载原文件建议文件名与字节经 E2E 对照 sha256 一致。
+- 未实现（按契约不属于第 1/2 期用户前台范围）：评论、点赞、收藏、私信、好友搜索/分组/拉黑；好友体系只实现 docs/10 的好友列表、申请收发/处理/撤销、关系状态与主页操作；第 3 期管理台只读（不提供用户/素材/好友关系的修改、删除、上传或管理员注册/改密/找回密码）；不做前端伪权限矩阵（用户控件按 `isSelf`/登录态/`status`，管理员页面/数据全部由独立 admin store、守卫与后端 `@AdminApi` 鉴权，全部数据由后端过滤）。
 - 头像大小限制（50 MiB、5 种图片格式）来自接口文档固定规则（不包含在 `upload-rules` 中），前端 `utils/avatar.ts` 硬编码预校验，最终以后端为准。
 
 ---
@@ -195,8 +231,8 @@ frontend/
 
 构建：
 
-- `npm run type-check`（`vue-tsc --noEmit`）通过（第 2 期最终改动后再次通过）。
-- `npm run build`（`vue-tsc --noEmit && vite build`）通过；第 2 期最终产物 `frontend/dist`（22 个文件，约 1.76 MB；主 `element` chunk 934 kB / gzip 302 kB，`vendor` 177 kB / gzip 67 kB；`FriendsView` 懒加载 JS 18.25 kB + CSS 16.95 kB，`ProfileView` 懒加载 JS 79.31 kB + CSS 54.65 kB）；新增 `/friends` 路由为独立懒加载 chunk。
+- `npm run type-check`（`vue-tsc --noEmit`）通过（第 2 期、第 3 期最终改动后均再次通过）。
+- `npm run build`（`vue-tsc --noEmit && vite build`）通过；第 3 期最终产物 `frontend/dist`（43 个文件，约 1.93 MB；主 `element` chunk 937 kB / gzip 303 kB，`vendor` 178 kB / gzip 68 kB；`/admin/**` 全部为独立懒加载 chunk：`AdminLoginView` 8.17 kB JS + 10.13 kB CSS、`AdminOverviewView` 15.84 kB + 11.47 kB、`AdminUsersView` 9.40 kB + 2.74 kB、`AdminMediaView` 12.98 kB + 5.52 kB、`AdminFriendsView` 21.47 kB + 6.37 kB、`AdminLayout` 4.65 kB + 9.16 kB、`AdminMediaPreview` 6.35 kB + 6.83 kB、`AdminPagination`/`AdminState`/`AdminNotFoundView` 等；第 1/2 期页面 chunk 保持独立懒加载）。
 
 真实后端联调（后端 `http://127.0.0.1:8080`、MySQL 3307；SMTP 关闭，验证码从 `backend/logs/aaalife-backend.log` 的 `[AAALIFE_EMAIL_CODE]` 行读取）：
 
@@ -216,6 +252,11 @@ frontend/
   - `F:\AAALife-dev\tmp\fe-e2e\p2-guest-safe-status.mjs`：security-review L2-04 定向回归（长驻公开主页，clearCookies + refresh 401 + `friends/status` 401）→ 提示「已切换为游客浏览」、URL 留在 `/u/B`、游客 CTA、仅 PUBLIC 素材；`friends/status` 先带 Authorization 401、后无 Authorization 重试 —— **通过**；截图 `p2-29-guest-fallback-status-401.png`。
   - 仓库独立脚本 `scripts/e2e_friends_phase2.py`（lead 维护）：**45/45 通过**，报告 `test-results/e2e-friends-report.json`，截图 `test-results/e2e-friends-shots/`（19 张）；无未捕获页面 JS 异常；console 中 401/409 为启动 refresh 与冲突注入的预期响应。
   - 第 1 期回归 `scripts/e2e_browser_phase1.py`：**89/89 通过**（配合 lead 将“好友标识”断言限定到 `.friend-chip`，避免与第 2 期顶部「好友」导航误匹配）；报告 `test-results/e2e-browser-report.json`。
+- **第 3 期管理员后台验证（2026-12-21，真实后端 + 真实浏览器）**：
+  - `scripts/e2e_admin_phase3.py`（lead 维护，未修改）：**59/59 通过**，报告 `test-results/e2e-admin-report.json`，截图 `test-results/e2e-admin-shots/`；无未捕获页面 JS 异常；console 中 401/429 为错误密码/假用户名限流/会话过期注入的预期响应。
+  - `F:\AAALife-dev\tmp\fe-e2e\a3-e2e.mjs`（配合 `a3-setup.py` 建 3 主用户 + 20 填充用户 + 24 素材（含 1 视频、8 PRIVATE）+ 22 对好友 + 25 条申请（4 状态）；临时文件，不随前端交付）：**90 项显式断言全部通过** —— 游客守卫/40120/安全回跳/独立 Cookie 与内存 token、概览 API 对账/最近 5 条/只读、401 单飞 admin refresh（恰 1 次）与刷新失败重试、用户 23→20+3 分页/搜索/查看素材、素材 userId chip/PRIVATE=8/VIDEO 预览真实播放/原文件下载 sha256/OLDEST/20+4 分页/图片错误重试/预览弹窗元信息、好友关系 22→20+2、申请 25→20+5 + 4 状态筛选/搜索/刷新保持、390/360 移动端无溢出与卡片布局、普通用户守卫、假用户名 6 次→42920 倒计时禁用、管理员退出清 Cookie/重新守卫。截图 24 张 `a3-e2e-01..24` + 视觉抓图在 `F:\AAALife-dev\tmp\fe-e2e\shots-admin3\`；详见 `F:\AAALife-dev\tmp\fe-e2e\REPORT-admin3.md`。
+  - `F:\AAALife-dev\tmp\fe-e2e\a3-cleanup.py`：E2E 结束清理 23 个 ad3* 用户、24 个 media、25 条申请、44 行好友关系、24 条 refresh token、3 条验证码、27 个上传文件与空目录；清理后剩余用户仅 `admin`、`L1z`，无 `ad3%` 用户（后端/数据库其他数据未触碰）。
+  - **第 3 期改动后的第 1/2 期回归**：`scripts/e2e_browser_phase1.py` **89/89 通过**、`scripts/e2e_friends_phase2.py` **45/45 通过**（均重新运行，报告 `test-results/e2e-browser-report.json`、`test-results/e2e-friends-report.json`）；说明 admin 独立路由/守卫/App 外壳改造未破坏用户前台与好友体系。
 - 说明：E2E 在本机真实后端 + 真实浏览器完成，但依赖本机账号/状态文件，未纳入 `frontend/` 交付物；`frontend/src` 中不写死任何测试账号/密码。
 
 ---
@@ -231,3 +272,4 @@ frontend/
 7. 浏览器兼容目标为现代浏览器（`es2020`；Chrome/Edge/Safari/Firefox 近两年版本），未支持 IE。
 8. 自动测试覆盖了正常流程、错误注入（409/429/401/刷新失败/网络中断/404）与移动端视口；未做真实屏幕阅读器审计与跨浏览器矩阵测试（仅 Chromium）。
 9. **第 2 期好友体系范围**：不提供好友搜索、分组、备注、私信、拉黑或管理员管理；好友入口只能通过对方主页（`/u/:username`）或已有好友/申请卡片进入；移动端 360–390、平板 820 与桌面 1440 已验证，未做超宽屏/折叠屏专项。好友动作后的可见性刷新以服务端重新请求为准，网络差时以 Toast 与重试入口反馈。
+10. **第 3 期管理后台范围与限制**：只读，不提供用户/素材/好友关系的修改、删除、上传、管理员注册/改密/找回密码；管理员账号仅由后端 `ADMIN_*` 环境变量初始化（单一管理员）；admin 登录限流（默认同一用户名+IP 15 分钟内 5 次失败锁定 15 分钟）由后端内存实现，前端仅展示 `retryAfterSeconds` 倒计时；管理员退出会撤销该管理员全部 refresh token 并递增 `token_version`（使其他 admin 浏览器会话失效），属单管理员设计既定语义；管理台图片/视频流同用户前台一样依赖 HttpOnly Cookie，原生媒体请求 401 无法由 Axios 拦截，预览内提供「重新加载」。管理台 `/admin/**` 的 SPA history 同样需要部署 fallback；管理台页面 noindex 不等于访问控制，权限始终由后端 `@AdminApi` 强制。E2E 为 Chromium；未做真实屏幕阅读器与跨浏览器矩阵。

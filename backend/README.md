@@ -1,13 +1,15 @@
-# AAALife 后端（第 1 期 + 第 2 期好友体系）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
+# AAALife 后端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
 
 > **开源仓库说明**：本仓库不包含 `.env` 与 `.mvn/maven.config`（后者是本机把 Maven repo 指向 F 盘 `F:/AAALife-dev/m2repo` 的私有配置，已 gitignore）。克隆后直接 `mvn -q -DskipTests package` 即可使用默认 Maven 仓库；下文出现的 F 盘路径均为本机实测环境示例。
 
-> 范围：邮箱验证码、注册/登录/刷新/退出/改密/重置、个人资料/头像/公开主页、素材上传/详情/stream(Range)/download/PATCH/DELETE、三档可见权限、上传规则。
-> 第 2 期好友接口已合入（`/api/friends/**`）；不包含管理员后台接口（第 3 期）；`friend_relation` 已用于权限判断，管理员 `ADMIN` 旁路已预留。
+> 范围：邮箱验证码、注册/登录/刷新/退出/改密/重置、个人资料/头像/公开主页、素材上传/详情/stream(Range)/download/PATCH/DELETE、三档可见权限、上传规则；第 2 期好友体系；第 3 期管理员独立认证与只读管理后台（总览/用户/全部素材含 PRIVATE/好友关系/好友申请/预览下载）。
+> 第 2 期好友接口已合入（`/api/friends/**`）；第 3 期管理后台已合入（`/api/admin/**` + `/api/admin/auth/**`）；`friend_relation` 已用于权限判断，管理员 `ADMIN` 旁路已由管理端只读接口实际使用。
 >
 > **安全整改（task-4 / 审查 H-01、M-01、M-02）已合入**：邮箱 NFKC+strip+lower 规范化 + `utf8mb4_bin` 精确匹配、RESET 验证码绑定库中 `user.getEmail()`；multipart `resolve-lazily` + 容器硬上限；Access JWT 携带 `token_version`（退出/改密/重置后旧 Access 立即 40102，其他会话可用有效 Refresh 恢复）。详见 §7、§8.1、§9、§10。
 >
 > **第 2 期好友体系（task-5）已合入**：`/api/friends` 全套接口（好友列表/待处理申请/关系状态/发送/同意/拒绝/撤销/删除好友），严格按 `docs/10-第2期-好友体系.md` 的状态机、错误码与并发要求实现；`FRIENDS` 可见性仍由 `MediaPermissionService` 实时读 `friend_relation`（接受后立即可见、删除后立即失效，未改权限函数）。详见 §7.6、§8.2、§9、§10。
+>
+> **第 3 期管理员后台（task-8）已合入**：独立 `admin_access_token` / `admin_refresh_token` Cookie 与管理员登录/刷新/退出、两层内存登录限流（账号键按解析后 uid、可信客户端 IP、per-IP 5 次 + 账号级 20 次）、只读总览/用户/全部素材（含 PRIVATE）/好友/好友申请、管理员 stream/download（复用 Range 逻辑、no-store）、全接口 no-store。安全修复见 §7.7、§8.3、§9、§10。
 
 ## 1. 技术栈与要求
 
@@ -101,19 +103,23 @@ backend/
 │   │                 MultipartUtils/EmailNormalizer（H-01 统一邮箱规范化）
 │   ├── config/       AppProperties/JacksonConfig/MybatisPlusConfig/CorsConfig/WebConfig/
 │   │                 StorageInitializer/AdminInitializer/StartupReporter
-│   ├── controller/   AuthController/UserController/MediaController/MetaController/ApiErrorController/FriendController
+│   ├── controller/   AuthController/UserController/MediaController/MetaController/ApiErrorController/FriendController/
+│   │                 AdminAuthController/AdminController
 │   ├── domain/       User/Media/UserRefreshToken/EmailVerificationCode/FriendRelation/FriendApply + 枚举
 │   │                 （Role/Visibility/MediaKind/EmailPurpose/FriendApplyStatus）
-│   ├── dto/          auth / user / media / friend（请求 DTO + VO records）
-│   ├── mapper/       UserMapper/MediaMapper/UserRefreshTokenMapper/EmailVerificationCodeMapper/FriendRelationMapper/FriendApplyMapper
+│   ├── dto/          auth / user / media / friend / admin（请求 DTO + VO records）
+│   ├── mapper/       UserMapper/MediaMapper/UserRefreshTokenMapper/EmailVerificationCodeMapper/FriendRelationMapper/FriendApplyMapper/
+│   │                 AdminQueryMapper（管理员只读统计/列表/详情/关键词转义/分页）
 │   ├── security/     JwtService/JwtAuthenticationFilter/AuthInterceptor/AuthCookieService/AuthContext/
-│   │                 PasswordService/TokenHasher/@PublicApi/@UserApi/@AdminApi/LoginUser
+│   │                 PasswordService/TokenHasher/@PublicApi/@UserApi/@AdminApi/LoginUser/
+│   │                 AdminLoginRateLimiter（两层限流）/ClientIpResolver（可信 XFF）
 │   ├── permission/   MediaPermissionService（唯一权限判定入口）
 │   └── service/      AuthService/EmailCodeService/MailSenderService/UserService/MediaService/FriendService/
-│                     FileValidator/FileStorageService/MediaStreamWriter/UserAssembler
+│                     AdminAuthService/AdminService/FileValidator/FileStorageService/MediaStreamWriter/UserAssembler
 ├── scripts/
 │   ├── smoke-test.mjs                # 主端到端冒烟（477 项断言；含 M-02 期望）
 │   ├── friend-smoke.mjs              # 第 2 期好友体系端到端冒烟（268 项：状态机/越权/排序/权限/并发）
+│   ├── admin-smoke.mjs               # 第 3 期管理员后台端到端冒烟（396 项：独立认证/两层限流/全部只读接口/Range）
 │   ├── security-regression.mjs       # 安全整改回归：H-01 + M-02 + M-01 临时目录峰值（94 项）
 │   ├── m01-hard-limit-test.mjs       # 可选：容器硬上限小上限实例回归（16 项）
 │   ├── edge-smoke.mjs                # 可选：小上限/cooldown=1/Secure Cookie/并发 Refresh 实例测试（29 项）
@@ -122,7 +128,7 @@ backend/
 └── logs/                             # 运行日志（.gitignore 已忽略）
 ```
 
-95 个 Java 文件（含第 2 期好友体系 14 个新文件）、约 21.9 万字节 Java 源码；另外 `scripts/smoke-test.mjs` 约 100KB、`scripts/security-regression.mjs` 约 37KB、`scripts/friend-smoke.mjs` 约 64KB。分层：controller → service → mapper；权限只走 `MediaPermissionService`；统一异常与响应。
+115 个 Java 文件（第 2 期 +14、第 3 期 +20）、约 29.1 万字节 Java 源码；另外 `scripts/smoke-test.mjs` 约 100KB、`scripts/security-regression.mjs` 约 37KB、`scripts/friend-smoke.mjs` 约 56KB、`scripts/admin-smoke.mjs` 约 78KB。分层：controller → service → mapper；用户素材权限只走 `MediaPermissionService`；管理员只读接口全部 `@AdminApi` + 过滤器 DB 角色校验；统一异常与响应。
 
 ## 6. 接口清单（均按 docs/02 路径与响应结构）
 
@@ -146,6 +152,12 @@ backend/
 | POST | `/api/friends/requests` | 普通用户登录（`{toUserId}`；40020/40401/40910/40911/40912） |
 | POST | `/api/friends/requests/{id}/accept` / `reject` / `cancel` | 普通用户登录（仅接收方/发送方；40321/40322/40410/40913） |
 | DELETE | `/api/friends/{userId}` | 普通用户登录（删双向两行；40411；`{friendId}`） |
+| POST | `/api/admin/auth/login` / `refresh` / `logout` | 公开（管理员认证域；忽略旧 Access；login 内存限流；独立 admin Cookie） |
+| GET | `/api/admin/me` | 管理员登录（AdminProfileVO） |
+| GET | `/api/admin/overview` | 管理员登录（15 个字段与 DB 全表对账） |
+| GET | `/api/admin/users` | 管理员登录（page/size/keyword；含 ADMIN；mediaCount/friendCount） |
+| GET | `/api/admin/media`、`/{id}`、`/{id}/stream`、`/{id}/download` | 管理员登录（全部用户、全部可见性含 PRIVATE；Cookie 可用于 stream/download；Range 206/416） |
+| GET | `/api/admin/friends`、`/api/admin/friend-applies` | 管理员登录（好友每对唯一 / 全部申请状态、关键字/状态过滤） |
 
 ## 7. 关键实现说明
 
@@ -216,6 +228,25 @@ backend/
 - **权限联动**：`FRIENDS` 可见性不需要新逻辑——`MediaPermissionService` 每次实时 `countRelation` 读 `friend_relation`；同意申请提交后双方立即可见对方 `FRIENDS` 素材（列表/详情/stream/download），删除好友提交后立即失效；`PRIVATE` 对好友始终不可见（40301），`PUBLIC` 不变。`GET /api/users/{username}` 的 `isFriend` 同步由 relation 计算。接受/删除不改素材、不改 `user`、不改 `token_version`（好友操作不影响登录态）。
 - **入参细节**：`SendFriendRequest.toUserId` 用 `JsonNode` 严格校验，仅接受 JSON 整数且 `>0` 且在 long 范围；`"abc"`/`"3"`（字符串）/`3.5`/`true`/对象/`null`/缺字段/缺失请求体/超长整数 → `40001 fieldErrors.toUserId`（不静默强转）。多余字段（`fromUserId`/`role` 等）被忽略，当前用户永远来自 JWT。`GET status` 的 `abc` 由类型转换异常 → `40001`（`fieldErrors.userId`）；`status/0`、`status/-1` → 显式 `40001 fieldErrors.userId`。
 
+### 7.7 第 3 期管理员后台（docs/13；`/api/admin/**` 独立认证、只读）
+- **实现文件**：`controller/AdminAuthController`（`/api/admin/auth` 登录/刷新/退出）、`controller/AdminController`（`/api/admin/me`、overview、users、media、media/{id}、stream/download、friends、friend-applies，全部 `@AdminApi` + GET）；`service/AdminAuthService`、`service/AdminService`、`security/AdminLoginRateLimiter`、`security/ClientIpResolver`、`mapper/AdminQueryMapper`；`dto/admin/*`（`AdminLoginRequest`、`AdminProfileVO`、`AdminAuthResult`、`AdminAuthSession`、`AdminOverviewVO`、`AdminUserBriefVO`、`AdminUserVO`、`AdminMediaVO`、`AdminFriendVO`、`AdminFriendApplyVO`、`AdminPageQuery`、`AdminMediaQuery`、`AdminFriendApplyQuery`）；`AuthCookieService` 管理员 Cookie 方法、`JwtAuthenticationFilter` 管理员 Access 解析/认证公开域/no-store、`AuthInterceptor` no-store、`MediaStreamWriter` cacheControl 重载、`UserAssembler.avatarUrl(username,avatarPath)`/`toAdminProfileVO`、`ErrorCode` 40120/42920、`GlobalExceptionHandler` 429 Retry-After 通用化。
+- **两套 Cookie（完全隔离）**：普通用户 `access_token`(Path=/api) / `refresh_token`(Path=/api/auth)；管理员 `admin_access_token`(Path=/api/admin, HttpOnly, SameSite=Lax, Max-Age=Access TTL) / `admin_refresh_token`(Path=/api/admin/auth, Max-Age=Refresh TTL, DB 仅存 SHA-256 摘要)。管理员 login/refresh 只写 admin Cookie；普通 login/refresh 只写普通 Cookie；logout 只清对应 Cookie。管理员 refresh 轮换复用 `user_refresh_token`（旧行撤销+新行写入），普通 `/api/auth/refresh` 与管理员 `/api/admin/auth/refresh` 各自拒绝对方角色（40103）。
+- **JWT 过滤器**：`/api/admin/auth/**` 为认证公开域（忽略旧 Access，避免过期 Cookie 阻塞登录/刷新/退出）；`/api/admin/**` 的 Access 读取顺序 `Authorization: Bearer` → `admin_access_token` Cookie（绝不读普通 `access_token`）；普通接口仍只认 Bearer → `access_token`。管理员 Token 访问非 admin 接口 → 40300；普通用户 Token 访问 admin 接口 → 40300；游客 → 40100；token_version 校验沿用（管理员 logout 递增 admin.token_version → 旧 Access 40102；旧 Refresh 40103）；`/api/admin/**`（含认证、错误、stream/download）全部 `Cache-Control: no-store`；普通接口不受影响。
+- **登录限流（安全修复后，docs/13 §1.3）**：
+  - 键按**解析后的真实账号**构造：输入先 `NFKC + strip + lower`，按 DB `utf8mb4_0900_ai_ci` 查用户；存在用户（含普通 USER 尝试管理员入口）→ `uid:<userId>`；不存在 → `input:<规范化输入>`。`ádmin`/`àdmin`/全角 `ａｄｍｉｎ` 与 `admin` 共享 `uid:1`，不能靠等价写法各开计数。
+  - 可信 IP：`ClientIpResolver` 仅在 `remoteAddr` 为 loopback/私有网段（127/8、::1、10/8、172.16/12、192.168/16、fc00::/7，含 IPv4-mapped）时才采信 `X-Forwarded-For` 第一段；否则用 `remoteAddr`（忽略伪造 XFF）。生产由 Caddy `header_up X-Forwarded-For {remote_host}` 覆盖客户端值（devops）。
+  - 两层同一窗口/锁定时长：`accountKey|trustedIp` 默认 5 次失败锁 15 分钟；`accountKey`（跨 IP）默认 20 次失败锁该账号 15 分钟。锁定检查在密码校验前（账号级锁定期间新 IP + 正确密码也 42920）；第 1..N 次失败仍 40120，第 N 次触发锁定，第 N+1 次起 42920（`data.retryAfterSeconds` + `Retry-After` + no-store）；成功登录同时清零两层；锁到期后失败计数清零。内存 map 上限 10,000 键、周期/超限清理（防增长）；单实例、重启清零。
+  - 配置：`ADMIN_LOGIN_MAX_ATTEMPTS=5`、`ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS=20`、`ADMIN_LOGIN_WINDOW_SECONDS=900`、`ADMIN_LOGIN_LOCK_SECONDS=900`（`application.yml` 的 `app.admin-login.*`；`.env.example` 由 lead 补；`.env` 未改，默认值生效）。登录/失败/锁定/logout 写结构化日志（不打印密码/Token）。
+- **管理员认证接口**：`POST /api/admin/auth/login`（`@Valid` username/password 非空；错误统一 40120；统一 dummy BCrypt 降时序；成功 `AdminAuthResult{accessToken,tokenType:"Bearer",expiresIn,admin:AdminProfileVO}` + 管理员 Cookie + no-store）；`POST /api/admin/auth/refresh`（只读 admin refresh Cookie；DB 行 FOR UPDATE 轮换；失败 40103 并清 admin Cookie）；`POST /api/admin/auth/logout`（公开幂等；总是清 admin Cookie；若携带有效 admin refresh Cookie 或有效 admin Access Bearer/Cookie → 撤销该管理员全部 Refresh + 递增 token_version；普通用户 Token 不识别、不改任何状态）；`GET /api/admin/me` ← `AdminProfileVO`。
+- **只读数据接口**（全部 `@AdminApi`；`AdminService` 类级 `@Transactional(readOnly=true)`；无任何管理员写/删/上传路由，错误方法返回 404/405，不得修改数据）：
+  - `GET /api/admin/overview` → 15 字段：`userTotal/userRegular/adminTotal/newUsers7d`（全表/角色；7 日新增按 created_at ≥ now-7d 含所有角色）、`mediaTotal/imageTotal/videoTotal/mediaBytes/publicTotal/friendsTotal/privateTotal`（media 全表）、`friendPairTotal`（`user_id<friend_id` 去重）、`friendApplyTotal/friendApplyPending`、`serverTime`（Asia/Shanghai）。
+  - `GET /api/admin/users?page&size&keyword` → `PageResult<AdminUserVO>`；含 ADMIN；按 `created_at DESC,id DESC`；`mediaCount`=该用户全部素材（含 PRIVATE）；`friendCount`=`friend_relation.user_id=该用户` 行数；keyword 匹配 username/nickname/email；不含 password_hash/token_version。
+  - `GET /api/admin/media?page&size&keyword&userId&visibility&type&sort=NEWEST|OLDEST` → 全部用户全部可见性（含 PRIVATE）；`AdminMediaVO` owner（含 email/avatarUrl）+ 原文件名/MIME/大小/时间 + `streamUrl:/api/admin/media/{id}/stream`、`downloadUrl:/api/admin/media/{id}/download`；keyword 匹配 title/description/original_name/owner username/nickname/email；userId 正整数、visibility/type/sort 严格枚举；NEWEST=`created_at DESC,id DESC`、OLDEST=ASC,ASC。
+  - `GET /api/admin/media/{id}` → AdminMediaVO；不存在 40402、非法 id 40001。`/stream` 与 `/download`：管理员 Cookie-only 或 Bearer 均可看/下任意可见性（含 PRIVATE）；**复用** `MediaService.openContent`（管理员 bypass 在 `MediaPermissionService`；40402/40404/权限语义一致）与 `MediaStreamWriter` Range 逻辑（仅传入 `"no-store"` cacheControl 重载）；Range 206/416 + Content-Range；download 沿用 RFC5987 attachment 原文件名；无 Range 时 200 完整字节。
+  - `GET /api/admin/friends?page&size&keyword` → `AdminFriendVO{id,userA,userB,createdAt}`：只取 `user_id<friend_id` 一行（每对唯一），`id`=该行 id，`userA.id<userB.id`，createdAt=关系行时间；keyword 匹配双方 username/nickname/email；按 `created_at DESC,id DESC`。
+  - `GET /api/admin/friend-applies?page&size&status&keyword` → 全部状态；`AdminFriendApplyVO{id,status,fromUser,toUser,createdAt,updatedAt}`；status 可选 PENDING|ACCEPTED|REJECTED|CANCELLED（空串=全部）；keyword 匹配双方；按 `created_at DESC,id DESC`。
+  - 通用查询：`page` 默认 1（≥1）、`size` 默认 20（1–100），`page=0/abc`、`size=101/abc`、非法枚举、userId≤0/非数字 → 40001 `fieldErrors`；keyword trim 后 ≤100（>100 → 40001 `fieldErrors.keyword`），空串视为不筛选，**字面量转义 `\`、`%`、`_`**（MySQL LIKE 默认反斜杠转义）不作为通配符；空结果 `items:[],total:0,totalPages:0`；超出末页 items=[] 但 total/totalPages 保留；`AdminPageQuery`/子类通过 `@Valid @ModelAttribute` 绑定。可选空串（`visibility=&type=&sort=&status=&keyword=`）视同未传；`sort=` 空则默认 NEWEST。
+
 ## 8. 补充错误码与契约细节（重要）
 
 **契约错误码表外的补充码**（均 HTTP 语义对应）：
@@ -262,12 +293,29 @@ backend/
 
 沿用：40001 参数校验（`fieldErrors`）、40100 未登录、40401 用户不存在/ADMIN、40300 管理员 Token、50000。`FriendApplyVO` 不泄露 email/role/路径；`FriendApplyVO.updatedAt` 在发送与每次状态流转时写入/更新。
 
+### 8.3 第 3 期管理员错误码与认证细节（docs/13 §1.3–§1.4）
+
+| HTTP | code | message | 触发场景 |
+|---|---|---|---|
+| 401 | 40120 | 管理员用户名或密码错误 | 管理员登录：用户名不存在 / 非 ADMIN / 密码错误，**统一**返回（不泄露存在性或角色） |
+| 429 | 42920 | 登录失败次数过多，请稍后再试 | 管理员登录限流锁定（单键 5 次或账号级 20 次）；`data.retryAfterSeconds` + `Retry-After` 头 |
+
+- 管理员 refresh 任何失败 → 40103 并清 admin Cookie；管理员 logout 后旧 Access → 40102、旧 Refresh → 40103；管理员 Cookie-only/游客访问受保护 `/api/admin/**` → 40100；普通用户 Token → 40300；管理员 Token 访问普通接口 → 40300；管理员普通登录入口仍 40310。
+- 缺失/空白的 login username/password → 40001；`/api/admin/media/abc` → 40001；不存在素材（含 stream/download）→ 40402；磁盘缺文件 → 40404；Range 越界 → 41600。普通用户接口不受管理员 Cookie/Token 影响；普通用户 `access_token` Cookie 不可用于管理员接口（反之亦然）。
+- `ADMIN_LOGIN_MAX_ATTEMPTS` / `ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS` / `ADMIN_LOGIN_WINDOW_SECONDS` / `ADMIN_LOGIN_LOCK_SECONDS` 均可通过环境变量（或 `.env`）覆盖；`application.yml` 已配置 `${...:默认值}`。`.env.example` 由 lead 补写；`.env` 未改（缺省 5/20/900/900 生效）。
+- **测试适配**：第 3 期管理员 logout 会递增 `admin.token_version`，因此 `backend/scripts/smoke-test.mjs`、`friend-smoke.mjs` 中“自签 admin Access”已改为携带 DB 当前 `tv`；`security-regression.mjs` 中“admin token_version 仍=0”断言改为“存在 ADMIN 且版本不回退（≥脚本开始前）”。这是回归脚本对第 3 期行为的前向适配，**不是生产代码行为回退**；普通用户 M-02 断言未放宽。
+
 ## 9. 自测结果与当前运行状态
 
 运行环境：`JAVA_HOME=C:\Users\L1z\.jdks\openjdk-23`，Maven 本地仓库 `F:/AAALife-dev/m2repo`，MySQL 3307，`.env` 原样使用（未修改）。
 
 | 测试 | 命令 | 结果 |
 |---|---|---|
+| **构建/启动（第 3 期管理员）** | stop 旧 26028 → `build.ps1` → `start.ps1`（PID 17516）；HIGH 限流修复后再次 stop 17516 → build → start | 成功；当前 jar **31,748,691B @ 17:24:43**；**PID 21548**（17:24:44 启动，端口 8080，`logs/backend.pid`=21548） |
+| **第 3 期管理员 API 独立验收（lead 脚本）** | `python scripts/admin_smoke_test.py`（208 项；含新增 Unicode 等价用户名用例） | **208/208 通过**（`logs/admin-lead-run3.log`；报告 `test-results/admin-api-report.json`；含 `Ádm…C` 5 次 40120 → canonical 同 XFF 42920 → 换 XFF 40120） |
+| **第 3 期管理员端到端（自写）** | `node scripts/admin-smoke.mjs`（396 项） | **PASS=396, FAIL=0**（`logs/admin-smoke-run2.log`；安全修复后；覆盖见下） |
+| **限流安全修复专项** | admin-smoke 的 Unicode/跨 IP 用例 + `ClientIpResolver` 单测 + 8082 隔离实例小阈值验证 | 等价变体共享 uid 键 42920；账号级跨 IP 20 次锁定后新 IP 正确密码 42920；helper **37/37**（`logs/client-ip-resolver-test.log`）；隔离实例 **10/10**（`logs/limiter-config-check.log`，2/3/2/2 配置） |
+| **第 1/2 期回归（第 3 期后）** | `node scripts\smoke-test.mjs`；`node scripts\security-regression.mjs`；`node scripts\friend-smoke.mjs`；`python scripts\api_smoke_test.py`；`python scripts\security_regression_test.py`；`python scripts\friend_smoke_test.py` | **477/0**（`logs/smoke-phase3-run2.log`）、**94/0**（`logs/security-phase3-run2.log`）、**268/0**（`logs/friend-smoke-phase3-run1.log`）、**293/293**（`logs/phase1-api-smoke-phase3-run1.log`）、**39/39**（`logs/phase1-security-phase3-run1.log`）、**231/231**（`logs/friend-lead-phase3-run1.log`） |
 | **构建/启动（第 2 期好友）** | lead 停旧 8080（PID 25352）→ `scripts\stop.ps1` → `scripts\build.ps1` → `scripts\start.ps1` | 成功；新 jar **31,692,027B @ 16:27:41**；新 **PID 26028**（16:27:43 启动，端口 8080，日志 `logs/aaalife-backend.log`） |
 | **第 2 期好友 API 独立验收（lead 脚本）** | `python scripts\friend_smoke_test.py`（仓库根 `scripts/`，只读后端；期间 lead 修了脚本自身的“大写邮箱与 H-01 规范化冲突”“binary stream/download 被当 JSON”两处问题） | **231/231 通过**（`logs/friend-lead-run3.log`；报告 `test-results/friend-api-report.json`）；自动清理 3 用户/3 素材/2 头像 |
 | **第 2 期好友端到端（自写）** | `node scripts\friend-smoke.mjs` | **PASS=268, FAIL=0**（`logs/friend-smoke-run3.log`；重复执行 `logs/friend-smoke-run4.log` 同样 268/0、清理干净） |
@@ -297,6 +345,14 @@ backend/
 - **M-02**：`token_version` 0→(logout)1→(changePassword)2→(resetPassword)3；旧 Access（Bearer/Cookie/无 tv 旧格式）在版本变化后均 40102；logout 仅撤销当前 Refresh（旧 Refresh 40103），其他会话旧 Access 也 40102，但其有效 Refresh → 200 得到 tv=1 新 Access 恢复；重放已撤销 Refresh 的 logout 不递增版本、不误伤恢复会话；改密/重置后其他会话 Refresh 均 40103，旧密码 40110，新登录 Access tv=2/3 可用；伪造 tv=99 → 40102；旧格式无 tv 的 Access 在版本 0 时按 0 通过；admin token_version 不受影响。
 - **M-01**：匿名 24MiB multipart 到 `/api/users/me/avatar`、`/api/media`：均 HTTP 401/40100，临时目录 `baseline=0B, peak=0B, delta=0B, final=0B`；已登录普通上传 200 并真实落盘/删除；临时目录无残留大文件；硬上限实例：3000B/4096B→200，4097B/5000B→41300，multipart 总长 >8192→41300（先于业务 title 校验），超限未入库/未落盘；匿名 6000B（>硬上限）仍先 401（鉴权先于解析）。
 
+第 3 期管理员后端验证（`admin-smoke.mjs` 396 项 + lead `admin_smoke_test.py` 208 项 + 专项）：
+- **认证/Cookie 隔离**：游客 9 个 admin 端点全 40100 + no-store；管理员普通登录 40310；普通用户凭据登录管理员入口 40120；login 空字段 40001；成功登录 `AdminAuthResult`、只写 admin_access_token（Path=/api/admin, HttpOnly/SameSite=Lax/Max-Age=1800）与 admin_refresh_token（Path=/api/admin/auth, Max-Age=604800），不写普通 Cookie、响应体不含 refreshToken；`me` Cookie-only/Bearer 均 200；管理员 Token 访问普通接口 40300、普通 Token 访问 admin 40300、Cookie 不跨用（普通 Cookie-only→admin 40100；admin Cookie-only→普通受保护接口 40100）；`/api/admin/auth/login` 忽略旧/无效 Bearer；refresh 轮换新 Cookie+旧 refresh 重放 40103+旧 access 仍有效；refresh 失败清 admin Cookie。
+- **限流（安全修复）**：假用户名 5×40120→第 6 次 42920（retryAfterSeconds/Retry-After/no-store/无 Cookie）；XFF 首段/IP/用户名归一化；换 IP 40120；非管理员 B 的 `á…` 变体同 XFF 5×40120→canonical 第 6 次 42920→全角等价 42920→换 XFF 40120；非管理员 C 经 5 个 IP 各 4 次累计 20 次→新 IP + 正确密码 42920→accent 变体新 IP 也 42920；真 admin 仅用随机合成 XFF IP 键做“1 错→成功→4 错→成功”验证成功清零（默认 admin 键未错密码、未锁定）；`ClientIpResolver` 37 项（127/8、::1、10/8、172.16/12、192.168/16、fc00::/7、IPv4-mapped、公网 remote 忽略 XFF、XFF 首段/空白回退、空值）；8082 隔离实例用 `ADMIN_LOGIN_MAX_ATTEMPTS=2/GLOBAL=3/WINDOW=2/LOCK=2` 验证 per-IP 第 3 次 429、跨 IP 累计 3 次锁账号、锁到期后 40120（无真实 admin 登录/无 DB 写入；实例已停）。
+- **overview/users/media/friends/friend-applies**：overview 14 个计数与 DB 全表实时对账 + serverTime；users 含 ADMIN、`keyword=run` 3 人按 created_at/id 倒序、mediaCount（含 PRIVATE：A=4/B=2/C=0）、friendCount、avatarUrl、无 password/tv/storage/avatar_path、分页/totalPages/空结果/越界页/空白 keyword/`%run` 字面量；media 全量含 PRIVATE、owner email/avatarUrl、streamUrl/downloadUrl、fileSize/originalName/MIME/title/description、visibility/type/userId/sort 过滤、OLDEST/NEWEST、keyword 六字段匹配（title/description/original_name/owner username/nickname/email）、`%`/`_`/`\` 字面量（A 共 4 条，仅 special 命中）、分页/空结果/可选空串/非法参数、详情 40402/abc 40001；friends 每对唯一 userA.id<userB.id、id/createdAt、双方 email/avatarUrl、keyword/排序/分页/空；friend-applies 4 状态、每个 status 过滤、keyword=run 4 条顺序、emails/timestamps、分页/空/非法 status。
+- **stream/download**：Cookie-only PRIVATE 200 字节一致（no-store、image/png、Accept-Ranges、inline、nosniff）；Range 0-99→206 100B + Content-Range；视频 206；越界→416/41600 + `Content-Range: bytes */size`；download 200 + attachment 原文件名 + nosniff；不存在 40402；磁盘移走→40404（恢复后 200）；普通用户 Bearer→40300、Cookie-only→40100、游客→40100、管理员 Bearer 也可用。
+- **只读/清理**：10 个管理员写方法 POST/PATCH/DELETE 全部 404/405 且 DB 计数/标题/昵称不变；logout Cookie / 仅 Refresh Cookie / 仅 Bearer Access 三形态均使旧 Access 40102、旧 Refresh 40103、Cookie-only me 40100；无凭据/无效 Bearer logout 幂等 200 且不 bump；普通用户 Bearer 调 admin logout 不 bump admin/用户版本；普通 refresh 不接受 admin refresh、管理员 refresh 不接受普通 refresh（40103 且仅清各自 Cookie）；普通用户 refresh 仍正常轮换；`admtest_` 用户/媒体/申请/关系/Refresh/验证码/上传目录全部清理；本次 admin refresh 行清理；admin/L1z/前台 E2E 数据保留。
+- **测试适配**：`smoke-test.mjs` / `friend-smoke.mjs` 自签 admin Access 加当前 `tv`；`security-regression.mjs` 两处 admin token_version 恒 0 断言改为存在且不回退；其余普通用户断言未放宽。前台 e2e 并行数据（用户 131+、media/好友/申请）导致部分全库列表含额外项——本脚本的关键字/相对断言均按 `userId` 或 run 前缀限定，overview 与分页对账动态取 DB。
+
 第 2 期好友端到端覆盖（`friend-smoke.mjs` 268 项 + lead 脚本 231 项 + 两者 DB 校验）：
 - 游客全部 8 个好友端点 → 40100；管理员自签 Token 全部 → 40300；当前用户只来自 JWT（请求体塞 `fromUserId`/`role` 被忽略）。
 - `GET status`：NONE/自己 NONE/不存在 40401/管理员 40401/`0`、`-1` → 40001 `fieldErrors.userId`/`abc` → 40001；`POST requests`：缺字段、null、0、负、`"abc"`、`"3"`、3.5、true、对象、超 long、无 body → 40001 `fieldErrors.toUserId`；自己 40020；管理员/不存在 40401。
@@ -306,9 +362,9 @@ backend/
 - 多好友/删除/重加：A 好友 [Carol, Bob] 按成为好友倒序（becameFriendsAt 倒序）；A 删除 C 后剩 B；任意一方删除后双方列表为空；删除自己/管理员/不存在/非好友/重复删除 → 40411；B→A 删除后重新申请并同意成功（新 relation，旧 ACCEPTED 历史保留）；历史含 ACCEPTED/REJECTED/CANCELLED。
 - 并发：C→D 与 D→C 同时发送 → 恰好一个 200、一个 40912，DB 仅 1 条 PENDING（用户行锁生效）；同一申请并发 accept → 恰好一个 200、一个 40913，DB 两行关系且仅一条 ACCEPTED。
 
-清理：`friend-smoke.mjs` 处理 `fr_*` 测试用户（`Fr_Alice/Fr_Bob/Fr_Carol/Fr_Dave`）并在开始/结束（异常也）清理用户/申请/关系/Refresh/验证码/媒体/上传目录；lead 的 `friend_smoke_test.py` 清理 `Fr<run>A/B/C` 3 用户；`smoke-test.mjs`/`security-regression.mjs`/`edge-smoke.mjs`/`smtp-failure-test.mjs`/`m01-hard-limit-test.mjs` 清理各自前缀。**本轮全部测试结束后核对**：数据库保留 `admin`（id=1）与既有用户 `L1z`（id=34，1 条 media、其既有 refresh/验证码行——均为本轮之前已有，未触碰）；`friend_apply` / `friend_relation` 均 0 行；无 `fr_*`/`smoke_*`/`sec_*`/`edge_*` 测试用户。测试会推进 `AUTO_INCREMENT`（不影响功能）。自测没有修改 `.env`、`docs/`、`sql/`、`frontend/`、根 `scripts/`（lead 的验收脚本为只读运行，仅由脚本自身写 `test-results/*.json` 报告）。
+清理：`admin-smoke.mjs` 处理 `admtest_*` 测试用户（3 用户 + 6 素材 + 4 申请 + 1 关系）与本次创建的 admin refresh 行（按快照只删新增，不删既有）；lead `admin_smoke_test.py` 用 `Adm<run>*` 前缀；`friend-smoke.mjs` 处理 `fr_*`；`smoke-test.mjs`/`security-regression.mjs`/`edge-smoke.mjs`/`smtp-failure-test.mjs`/`m01-hard-limit-test.mjs` 清理各自前缀；`friend_smoke_test.py` 清理 `Fr<run>*`。**最终核对（第 3 期测试结束）**：无 `admtest_*`/`fr_*`/`smoke_*`/`sec_*`/`qa*` 用户；对应测试验证码 0 行；无孤儿 refresh/apply/relation；`admin`(id1) 与既有 `L1z`(id34) 保留；前台 E2E 并行生成的用户（`ad3*` 等）、素材、好友关系保留不动（非测试前缀）；`admin.token_version` 因多轮管理员 logout/E2E 递增（17:26 左右为 18），无测试残留 admin refresh 行。测试会推进 `AUTO_INCREMENT`（不影响功能）。自测没有修改 `.env`、`docs/`、`sql/`、`frontend/`、根 `scripts/`（lead 验收脚本为只读运行，仅由脚本自身写 `test-results/*.json` 报告）。注意：`admin-smoke.mjs` 与 lead 的 `admin_smoke_test.py` 会执行管理员 logout（撤销全部 admin Refresh 并递增 token_version），**请与前台 E2E 串行执行**，否则会踢掉当前管理员会话。
 
-**当前服务**：**8080 端口运行中**（第 2 期好友新包：`target/aaalife-backend.jar` 31,692,027B @ 16:27:41；经 `scripts\start.ps1` 冷启动，**PID 26028**，16:27:43 启动；`logs/backend.pid`=26028，工作目录 `backend/`）。日志 `backend/logs/aaalife-backend.log`（控制台 `logs/console.log`）；启动日志确认 `.env` 加载（DB 3307、uploadDir、multipartTempDir）。`5173` 前端仍在运行，可继续联调。**注意 8080 运行中不可重新打包 jar（Windows 文件锁），需先 `scripts\stop.ps1` 再构建/重启。**
+**当前服务**：**8080 端口运行中**（第 3 期管理员新包 + 限流 HIGH 修复：`target/aaalife-backend.jar` 31,748,691B @ 17:24:43；经 `scripts\start.ps1` 冷启动，**PID 21548**，17:24:44 启动；`logs/backend.pid`=21548，工作目录 `backend/`）。日志 `backend/logs/aaalife-backend.log`；启动日志确认 `.env` 加载（DB 3307、uploadDir、multipartTempDir）与既有管理员跳过初始化。`5173` 前端仍在运行；前台 E2E 数据在库。**注意 8080 运行中不可重新打包 jar（Windows 文件锁），需先 `scripts\stop.ps1` 再构建/重启；运行管理员 logout/限流测试前先确认前台 E2E 不在用 admin 会话。**
 
 ## 10. 已知限制 / 风险 / 未测项（含安全整改后）
 
@@ -317,20 +373,27 @@ backend/
 3. **M-01 延迟解析/硬上限**：`resolve-lazily=true` 依赖所有 multipart 端点都在参数解析前经过 `AuthInterceptor`（当前 `/api/media`、`/api/users/me/avatar` 均为 `@UserApi`）；未来若新增公开 multipart 端点，应自行先鉴权，或至少依赖容器硬上限。Tomcat 在提前 401 后会对剩余请求体按默认 `maxSwallowSize`（2MB）从 socket 读取丢弃（不写磁盘）后可能关闭连接；未调整该值。匿名 24MiB 实测两个端点均 401、临时目录峰值增量 0B。默认硬上限 **2GB/2064MB** 未用真实 2GiB 文件实测（受本机资源限制）；用 4096B 文件上限 / 8192B 请求上限的临时实例实测：≤4096B→200、4097B/5000B→容器 41300、multipart 总长 >8192→41300、无入库/落盘；主冒烟实测 2MiB 图片 200、50MiB+1→41300。`VIDEO_MAX_BYTES=-1` 仅取消业务层视频上限，**有效上限仍为 `min(业务上限, UPLOAD_HARD_MAX_BYTES)` 且受请求硬上限**；要允许 >2GiB 上传需同时调大 `UPLOAD_HARD_MAX_BYTES` 与 `UPLOAD_HARD_MAX_REQUEST_BYTES`。`/api/meta/upload-rules` 仍只返回业务 `videoMaxBytes`（契约字段不变，可能为 -1），前端/文档需知悉有效硬上限。
 4. **真实 SMTP 成功投递未实测**（无可用凭证）；失败路径（500 + 作废 + 不泄露）本轮重测 7/7 通过。`MAIL_SSL=false` 时未配置 STARTTLS（按 `.env.example` 的 SSL 465 场景）；若用 587 STARTTLS 需补 `mail.smtp.starttls.enable`。
 5. 真实 2GiB 视频整文件上传未测试；后端按 F 盘 multipart 临时目录流式落盘、FileChannel 分块输出，不会整文件读入内存。2MiB 图片、50MiB+1 拒绝、2048B 小上限视频等已验证。
-6. 管理员旁路（`resolveListVisibilities` / `assertCanView` 的 ADMIN 分支）仅第 3 期后台审计直接调用；第 1 期 HTTP 层管理员 Token 全被 40300 拦截，bypass 分支未 HTTP 实测（代码审阅）。第 2 期好友关系已通过真实 API 建立/删除验证（`friend-smoke.mjs` + lead 的 `friend_smoke_test.py`）；管理员无任何好友接口（`/api/friends/**` 对 ADMIN 40300）。
+6. 管理员旁路已由第 3 期管理员只读接口实际使用并验证：`/api/admin/media/{id}`、`stream`、`download` 可读取/下载任意用户含 PRIVATE 素材（`MediaService.openContent` → `MediaPermissionService.assertCanView` 的 ADMIN bypass；详情走 `AdminQueryMapper`）；普通用户路由对 ADMIN Token 仍 40300。第 2 期好友关系已通过真实 API 验证；管理员无任何 `/api/friends/**` 权限（40300）。
 7. 文件删除 best-effort（DB 已删后磁盘失败只日志），可能残留孤儿文件；无定时清理过期验证码/Refresh 记录（schema 有索引，留待运维脚本）。
 8. 多段 Range 未实现（RFC 允许忽略，返回 200 完整流）；`If-Range`/HEAD 未特别测试（Spring 自动 HEAD 映射）。主冒烟覆盖单段 Range 206、后缀、越界、416。
 9. 并发：Refresh 同一 token 单飞（实测一个 200、一个 40103）、并发 Refresh 后新 Access 可用；`token_version` 用 SQL 原子 `+1`，logout 用行锁；未做高并发压测。验证码 5 次失败计数、并发发码等沿用上轮实现与测试。
-10. 安全审查中除 H-01/M-01/M-02 外的 LOW 项未在本任务范围，行为基本保持：L-01 无 IP/全局限流；L-02 魔数校验深度；L-03 原始 URI 匹配边缘；L-04 CSRF/Origin 校验与 `CORS_ALLOWED_ORIGINS=*` + credentials 陷阱；L-05 JSON `Cache-Control: no-store`/CSP 等安全头；L-06 管理员登录 40310 口令 oracle（`.env` 管理员口令已由 lead 换为随机强口令）；L-07 文档/校验单位/DB 最小权限。上线前应按审查报告继续处理。
+10. 安全审查 LOW 项：L-01 普通用户/验证码侧仍无 IP/全局限流（管理员登录第 3 期已加两层内存限流）；L-02 魔数校验深度；L-03 原始 URI 匹配边缘；L-04 CSRF/Origin 校验与 `CORS_ALLOWED_ORIGINS=*` + credentials 陷阱；L-05 管理员接口已 `no-store`，普通接口仍默认；L-06 管理员普通登录 40310 口令 oracle（`.env` 管理员口令已由 lead 换为随机强口令）；L-07 文档/校验单位/DB 最小权限。上线前应按审查报告继续处理。
 11. `.env` 的 `ADMIN_PASSWORD` 已由 lead 更换为随机强口令，本报告/README 不复述；`.env` 已被 `.gitignore` 忽略，切勿提交。日志/测试日志含本地验证码与测试邮箱，不应随交付包发布。
 12. JSON 响应头仍为 Spring Boot 3 默认的 `application/json`（没有 `;charset=UTF-8` 参数；body 为 UTF-8，中文已验证；过滤器直接写出的 401/403 JSON 带 charset）。若验收严格要求 header 精确包含 charset，可加 converter 配置，本轮未改。
-13. 脚本：`smoke-test.mjs`（477 项）、`security-regression.mjs`（94 项）、`friend-smoke.mjs`（268 项，第 2 期新增）、`m01-hard-limit-test.mjs`（16 项）、`edge-smoke.mjs`（29 项）、`smtp-failure-test.mjs`（7 项）；根 `scripts/friend_smoke_test.py` 为 lead 独立验收脚本（231 项，未修改）。第 2 期构建/启动使用 `scripts\stop.ps1` → `scripts\build.ps1` → `scripts\start.ps1`；`start.ps1/stop.ps1/status.ps1` 保持 UTF-8 BOM，编辑时请保留。
-14. 测试数据：`friend-smoke.mjs`（`fr_*`，4 用户）、lead `friend_smoke_test.py`（`Fr<run>A/B/C`）、`smoke-test.mjs`（`smoke_*`）、`security-regression.mjs`（`sec_*`）、`edge-smoke.mjs`（`edge_*`）、`m01-hard-limit-test.mjs`（`sec_m01_*`）、`smtp-failure-test.mjs`（`smtp_fail@example.test`）均只清理自身前缀/邮箱。本轮结束核对：`admin` 与既有用户 `L1z`（含其 1 条 media、既有 refresh/验证码行）保留且未被触碰；`friend_apply`/`friend_relation` 0 行；无测试前缀用户。若前端 e2e 之后创建数据，以实际为准（不会被我方脚本删除）。
-15. 临时测试实例（安全整改轮次的 8082/8083）均已停止；第 2 期只保留 8080（PID 26028）。管理员账号仍为 `admin`（id=1，既有），第 2 期启动未重建、未覆盖。
-16. **当前服务**：8080 运行中（第 2 期好友新包，PID **26028**，由 `scripts\start.ps1` 启动；`logs/backend.pid`=26028；日志 `backend/logs/aaalife-backend.log`）。复验/重启：`scripts\stop.ps1` → `scripts\build.ps1`（或 mvn）→ `scripts\start.ps1` → `node scripts\smoke-test.mjs`、`node scripts\security-regression.mjs`、`node scripts\friend-smoke.mjs`、`python scripts\friend_smoke_test.py`。8080 运行中不要重新打包（Windows jar 文件锁）。
+13. 脚本：`smoke-test.mjs`（477 项）、`security-regression.mjs`（94 项）、`friend-smoke.mjs`（268 项）、`admin-smoke.mjs`（396 项，第 3 期新增）、`m01-hard-limit-test.mjs`（16 项）、`edge-smoke.mjs`（29 项）、`smtp-failure-test.mjs`（7 项）；根 `scripts/friend_smoke_test.py`（231 项）、`admin_smoke_test.py`（208 项，lead 独立验收；未修改）。第 3 期对 `smoke-test.mjs`/`friend-smoke.mjs`/`security-regression.mjs` 做了 admin token_version 前向适配（见 §8.3）。第 3 期构建/启动使用 `scripts\stop.ps1` → `scripts\build.ps1` → `scripts\start.ps1`；`start.ps1/stop.ps1/status.ps1` 保持 UTF-8 BOM，编辑时请保留。
+14. 测试数据：`admin-smoke.mjs`（`admtest_*` 3 用户 + 6 素材 + 4 申请 + 1 关系；仅删本次新增 admin refresh 行）、lead `admin_smoke_test.py`（`Adm<run>*`）、`friend-smoke.mjs`（`fr_*`）、lead `friend_smoke_test.py`（`Fr<run>*`）、`smoke-test.mjs`（`smoke_*`）、`security-regression.mjs`（`sec_*`）、`edge-smoke.mjs`（`edge_*`）、`m01-hard-limit-test.mjs`（`sec_m01_*`）、`smtp-failure-test.mjs`（`smtp_fail@example.test`）均只清理自身前缀/邮箱。第 3 期核对：无 `admtest_*`/`fr_*`/`smoke_*`/`sec_*`/`qa*` 测试用户、无对应验证码/孤儿记录；`admin`/`L1z` 保留；**前台 E2E 并行生成的数据（用户 `ad3*`、素材、好友关系等）未触碰**；admin 当前无测试残留 refresh 行。若前台 e2e 之后继续创建数据，以实际为准。
+15. 临时测试实例：安全整改轮次的 8082/8083 已停；第 3 期限流配置验证用 **8082 隔离实例**（MAX=2/GLOBAL=3/WINDOW=2/LOCK=2，假用户名）已验证后停止（`logs/limiter-config-check.log`，10/10；从未登录真实 admin/写 DB）；现仅保留 8080（PID 21548）。管理员仍为既有 `admin`（id=1）；第 3 期启动未重建/未覆盖，登出仅递增其 token_version（现约 18，见 §9）。
+16. **当前服务**：8080 运行中（第 3 期管理员后台 + 限流 HIGH 修复，PID **21548**，由 `scripts\start.ps1` 启动；`logs/backend.pid`=21548；日志 `backend/logs/aaalife-backend.log`）。复验/重启：`scripts\stop.ps1` → `scripts\build.ps1`（或 mvn）→ `scripts\start.ps1` → `node scripts\smoke-test.mjs`、`node scripts\security-regression.mjs`、`node scripts\friend-smoke.mjs`、`python scripts\friend_smoke_test.py`、`python scripts\api_smoke_test.py`、`python scripts\security_regression_test.py`。**`node scripts\admin-smoke.mjs` 与 `python scripts\admin_smoke_test.py` 会 logout 管理员并递增 token_version，须与前台管理员 E2E 串行**；8080 运行中不要重新打包（Windows jar 文件锁）。
 17. **第 2 期好友实现边界/风险**：
     - 按 docs/10，好友列表与申请列表**不分页**（返回全部自己的好友/待处理申请）；如用户量很大需后续分页（当前契约 `{items,total}` 无 page/size）。
     - 并发：好友申请发送用“双方 user 行 FOR UPDATE（按 id 升序）+ 唯一 pending 索引兜底”串行化 A↔B；accept/reject/cancel 用申请行锁 + 条件更新；删除用单条 SQL 原子删两行。已用 Node 并发请求验证：双向同时发送恰好一个成功（另一个 40912）、同一申请并发 accept 恰好一个成功（另一个 40913）；未做高并发/压力测试，也未穷举 send×accept×delete 的所有交错（正常路径状态机已完整覆盖）。
     - `friend_apply` 历史保留：删除好友不会删 ACCEPTED 历史；被拒/撤销/删除后再次申请会新增行（旧行保留）；历史仅由 DB 保留，无查询历史接口（按 docs/10）。
     - 好友关系不影响认证/`token_version`；删除好友也不会撤销任何会话或删除素材。管理员 `role=ADMIN` 不可成为好友目标、不能调用任何 `/api/friends/**`（40300），也没有管理员好友总览（第 3 期）。
     - 不存在“用户搜索/全站目录/好友分组/备注/私信/拉黑/通知/好友动态”（docs/10 明确不做）；`GET /api/users/{username}` 仅沿用 `isFriend`；关系状态统一走 `/api/friends/status/{userId}`。
+18. **第 3 期管理员后台边界/风险**：
+    - 管理员唯一（`admin_slot`），无改密/找回/多管理员/管理员管理接口；改密走部署环境变量流程（docs/14）。管理员会话为账号级全局：logout 撤销全部 admin Refresh + 递增 token_version，所有设备旧 Access 立即 40102；**管理员认证测试（login 失败计数、logout）应与前台 E2E 串行**。
+    - 登录限流为单实例内存 map（重启清零、不跨实例共享），上限 10,000 键；per-IP 5 次 + 账号级跨 IP 20 次，账号级锁是抗分布式暴力破解的可用性权衡（锁定 15 分钟内所有来源正确密码也 429）；需强管理员密码 + HTTPS。可信 IP 仅在 remoteAddr 为 loopback/私有网段时采信 XFF 第一段；生产依赖 Caddy `header_up X-Forwarded-For {remote_host}` 覆盖（devops）且 backend 不直接公网暴露。helper 单测 37/37、8082 小阈值实例 10/10 已验证绑定/两层/锁到期；生产 15 分钟锁到期未实际等待（用 2 秒配置验证同一逻辑），未做高并发/分布式压测。
+    - 管理员只读：无任何数据写/上传/删除路由；错误方法返回 404/405；无管理员审计表（仅登录/失败/锁定/logout 结构化日志，不打印密码/Token；只读访问按现状日志级别）。不提供管理员上传、改密、管理其他管理员等能力（契约外）。
+    - 分页为 count + LIMIT/OFFSET 手动实现，最大 size=100；好友关系只按 `user_id<friend_id` 取一行（每对唯一），total 为去重对数；`friend_apply` 显示全部历史状态。keyword trim 后 ≤100、字面量转义 `%`/`_`/`\`；可选空串筛选视同未传（`sort=` 默认 NEWEST）是对前端“全部”的友好处理，非契约偏离；其余非法参数 40001。
+    - 管理员接口数据最小化：按契约返回 email（`AdminUserBriefVO`/`AdminUserVO`），不返回 password_hash/token_version/storage_key/avatar_path；`AdminProfileVO` 含管理员 email。详情不检查磁盘（与第 1 期一致），stream/download 磁盘缺 40404；管理员媒体流/下载复用原 Range 与文件定位代码，仅 Cache-Control 覆盖 no-store（普通用户仍 private, no-cache）。
+    - 普通用户凭据在管理员入口尝试会被计入该普通用户 `uid:<id>` 的限流计数（账号级 20 次会锁其**管理员入口**尝试）；不影响普通 `/api/auth/**` 登录（已实测普通用户 token/refresh 正常）。`ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS` 等 4 个 env 仅在 backend `application.yml`/`AppProperties` 配置，`.env.example` 待 lead 补；`.env` 未改，默认生效。

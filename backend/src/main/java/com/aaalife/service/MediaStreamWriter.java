@@ -20,6 +20,7 @@ import java.nio.file.StandardOpenOption;
  * 素材二进制输出（stream / download / avatar）：
  * - stream：inline、Accept-Ranges: bytes、单段 Range → 206 + Content-Range、nosniff、Cache-Control: private, no-cache；
  * - download：RFC 5987 的 attachment; filename*=UTF-8''...；
+ * - 管理员后台（第 3 期）复用同一套 Range/字节输出逻辑，仅把 Cache-Control 覆盖为 no-store（docs/13 §3）；
  * - avatar：公开图片流，Cache-Control: no-cache。
  *
  * <p>所有权限校验都在调用本类之前由 MediaService / UserService 完成；本类只负责字节输出。
@@ -40,6 +41,14 @@ public class MediaStreamWriter {
 
     public void writeStream(HttpServletRequest request, HttpServletResponse response,
                             MediaService.MediaContent content) {
+        writeStream(request, response, content, "private, no-cache");
+    }
+
+    /**
+     * 允许调用方指定 Cache-Control（管理员后台传 "no-store"）；Range 解析、状态码、安全头与写字节逻辑完全共用。
+     */
+    public void writeStream(HttpServletRequest request, HttpServletResponse response,
+                            MediaService.MediaContent content, String cacheControl) {
         // 先解析 Range（不可满足会抛 416，此时尚未写任何响应头/字节）
         ByteRange range = resolveRange(request.getHeader(HttpHeaders.RANGE), content.size());
         FileChannel channel = openChannel(content.path(), content.media().getId());
@@ -48,7 +57,7 @@ public class MediaStreamWriter {
             response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "inline");
             response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-cache");
+            response.setHeader(HttpHeaders.CACHE_CONTROL, cacheControl);
 
             long start;
             long length;
@@ -76,6 +85,11 @@ public class MediaStreamWriter {
     // ------------------------------------------------------------------ download
 
     public void writeDownload(HttpServletResponse response, MediaService.MediaContent content) {
+        writeDownload(response, content, "private, no-cache");
+    }
+
+    /** 管理员后台下载：与第 1 期相同的 attachment/文件名安全头，仅 Cache-Control 为 no-store。 */
+    public void writeDownload(HttpServletResponse response, MediaService.MediaContent content, String cacheControl) {
         FileChannel channel = openChannel(content.path(), content.media().getId());
         try (channel) {
             response.setStatus(HttpServletResponse.SC_OK);
@@ -83,7 +97,7 @@ public class MediaStreamWriter {
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                     "attachment; filename*=UTF-8''" + encodeRfc5987(content.media().getOriginalName()));
             response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-cache");
+            response.setHeader(HttpHeaders.CACHE_CONTROL, cacheControl);
             response.setContentLengthLong(content.size());
             OutputStream out = response.getOutputStream();
             copy(channel, out, 0, content.size());

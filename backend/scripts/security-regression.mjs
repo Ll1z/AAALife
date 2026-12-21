@@ -286,8 +286,9 @@ async function main() {
   check('后端日志文件可读', fs.existsSync(LOG_FILE), LOG_FILE);
   check('multipart 临时目录存在', fs.existsSync(TEMP_DIR), TEMP_DIR);
   const adminId = Number(mysqlOne("SELECT id FROM user WHERE role='ADMIN' LIMIT 1") || 0);
-  const adminVersion0 = mysqlOne(`SELECT token_version FROM user WHERE role='ADMIN' LIMIT 1`);
-  check('管理员已由 AdminInitializer 按新 .env 初始化', adminId > 0 && adminVersion0 === '0', `adminId=${adminId} tv=${adminVersion0}`);
+  // 第 3 期：管理员 logout 会递增 token_version（可 >0）；本脚本只要求管理员存在，并在末尾核对版本未回退
+  const adminVersionBefore = Number(mysqlOne(`SELECT token_version FROM user WHERE role='ADMIN' LIMIT 1`) || 0);
+  check('管理员已由 AdminInitializer 初始化（既有 ADMIN 存在）', adminId > 0, `adminId=${adminId} tv=${adminVersionBefore}`);
   const leftover = cleanupSecurityData();
   console.log(`  清理了 ${leftover.length} 个上次遗留的 sec_* 测试用户`);
 
@@ -456,7 +457,9 @@ async function main() {
   const accFinal = r.data?.data?.accessToken;
   r = await api('GET', '/api/users/me', { token: accFinal });
   check('重置后新登录 Access 可访问 /users/me', r.status === 200 && r.data?.data?.id === m02.id, brief(r));
-  check('其他用户（admin）token_version 不受影响（仍=0）', mysqlOne(`SELECT token_version FROM user WHERE id=${adminId}`) === '0');
+  // 第 3 期：管理员 logout 会递增 admin.token_version（与普通用户操作无关）；这里只核对未被本脚本的用户操作回退/改写
+  check('其他用户（admin）token_version 未被用户操作影响（≥脚本开始前；仅管理员自身 logout 会递增）',
+    Number(mysqlOne(`SELECT token_version FROM user WHERE id=${adminId}`) || 0) >= adminVersionBefore);
 
   // ========================================================================== M-01
   section('M-01 · multipart 延迟解析 + 容器硬上限：匿名 24MiB 在 401 前不落盘；正常上传不受影响');
@@ -498,7 +501,9 @@ async function main() {
     && mysql(`SELECT COUNT(*) FROM user_refresh_token WHERE user_id IN (${secIds.join(',')})`) === '0'
     && mysql(`SELECT COUNT(*) FROM email_verification_code WHERE LEFT(email,7) IN ${EMAIL_PREFIX_SQL}`) === '0');
   check('测试用户上传目录已删除', secIds.every((id) => !fs.existsSync(path.join(UPLOAD_DIR, String(id)))));
-  check('管理员保留且 token_version 未变（0）', mysqlOne(`SELECT COUNT(*) FROM user WHERE role='ADMIN'`) === '1' && mysqlOne(`SELECT token_version FROM user WHERE id=${adminId}`) === '0');
+  check('管理员保留且 token_version 未回退（≥脚本开始前；第 3 期 admin logout 只增不减）',
+    mysqlOne(`SELECT COUNT(*) FROM user WHERE role='ADMIN'`) === '1'
+    && Number(mysqlOne(`SELECT token_version FROM user WHERE id=${adminId}`) || 0) >= adminVersionBefore);
 
   console.log(`\n================ 结果 ================`);
   console.log(`PASS=${state.pass}  FAIL=${state.fail}  sections=${new Set(state.failures.map((f) => f.split(']')[0])).size}`);

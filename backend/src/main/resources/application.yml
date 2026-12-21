@@ -129,3 +129,9 @@ app:
     password: "${ADMIN_PASSWORD:}"
     nickname: "${ADMIN_NICKNAME:超级管理员}"
     email: "${ADMIN_EMAIL:}"
+  # 第 3 期管理员登录防暴力破解（docs/13 §1.3）；三项目均可通过环境变量覆盖，默认 5 次 / 15 分钟窗口 / 锁定 15 分钟
+  admin-login:
+    max-attempts: ${ADMIN_LOGIN_MAX_ATTEMPTS:5}
+    global-max-attempts: ${ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS:20}
+    window-seconds: ${ADMIN_LOGIN_WINDOW_SECONDS:900}
+    lock-seconds: ${ADMIN_LOGIN_LOCK_SECONDS:900}

@@ -15,7 +15,8 @@ public record AppProperties(
         Cors cors,
         Upload upload,
         Email email,
-        Admin admin
+        Admin admin,
+        AdminLogin adminLogin
 ) {
     public record Jwt(String secret, long accessTtlSeconds, long refreshTtlSeconds) {
     }
@@ -35,5 +36,12 @@ public record AppProperties(
     }
 
     public record Admin(String username, String password, String nickname, String email) {
+    }
+
+    /**
+     * 管理员登录内存限流（docs/13 §1.3；环境变量 ADMIN_LOGIN_*）：
+     * 单键默认 5 次失败、账号级（跨 IP）默认 20 次失败、窗口 900 秒、锁定 900 秒。
+     */
+    public record AdminLogin(int maxAttempts, int globalMaxAttempts, long windowSeconds, long lockSeconds) {
     }
 }

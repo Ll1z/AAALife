@@ -214,7 +214,9 @@ async function main() {
   const otherBefore = Number(mysqlOne(`SELECT COUNT(*) FROM user WHERE NOT (${FR_USER})`) || 0);
   const leftover = cleanupFriendData();
   console.log(`  清理了 ${leftover.length} 个上次遗留的 fr_ 测试用户；非 fr_ 用户 ${otherBefore} 个（admin/L1z 等，必须保持不动）`);
-  const adminToken = signJwt({ sub: String(adminId), username: adminUsername, role: 'ADMIN', type: 'access', jti: crypto.randomUUID(), iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 1800 });
+  // 第 3 期：管理员 logout 会递增 admin.token_version，自签 admin Access 必须带 DB 当前 tv（否则 40102 而非 40300）
+  const adminTv = Number(mysqlOne(`SELECT token_version FROM user WHERE id=${adminId}`) || 0);
+  const adminToken = signJwt({ sub: String(adminId), username: adminUsername, role: 'ADMIN', type: 'access', tv: adminTv, jti: crypto.randomUUID(), iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 1800 });
 
   const a = await registerUser('Fr_Alice', '爱丽丝', 'fr_alice@example.test');
   const b = await registerUser('Fr_Bob', '鲍勃', 'fr_bob@example.test');

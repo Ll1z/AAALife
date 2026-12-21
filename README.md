@@ -1,6 +1,6 @@
 # AAALife · 拾光集
 
-「轻量私密相册 & 短视频分享」Web 应用：图片/视频上传、在线预览与播放、原文件下载、三档可见范围（公开 / 仅好友 / 仅自己）、个人主页、**好友体系（主页加好友、申请/同意/拒绝/撤销、好友管理页、删除好友）**、邮箱验证码注册与找回密码、JWT 双 Token 登录态。  
+「轻量私密相册 & 短视频分享」Web 应用：图片/视频上传、在线预览与播放、原文件下载、三档可见范围（公开 / 仅好友 / 仅自己）、个人主页、**好友体系（主页加好友、申请/同意/拒绝/撤销、好友管理页、删除好友）**、**只读管理员后台（用户/全部素材含私密/好友关系/申请记录/预览下载）**、邮箱验证码注册与找回密码、JWT 双 Token 登录态。  
 全栈：**Spring Boot 3.4 + MyBatis-Plus + MySQL 8 + JWT + 本地文件存储** ｜ **Vue 3 + Vite + TypeScript + Element Plus**。
 
 [![GitHub](https://img.shields.io/badge/GitHub-Ll1z%2FAAALife-181717?logo=github)](https://github.com/Ll1z/AAALife) [![Gitee](https://img.shields.io/badge/Gitee-li--longzhou%2FAAALife-C71D23?logo=gitee)](https://gitee.com/li-longzhou/AAALife) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -13,15 +13,15 @@ git clone https://github.com/Ll1z/AAALife.git
 git clone https://gitee.com/li-longzhou/AAALife.git
 ```
 
-> **当前进度：第 1 期、第 2 期已交付；第 2 期好友体系已通过独立验收与安全审查，等待你确认后进入第 3 期（管理员后台 + 正式部署）。**  
-> 按约定分期：第 1 期 = 数据库全量设计 + 基础鉴权 + 上传预览播放下载 + 三档权限；第 2 期 = 好友体系（申请/同意/拒绝/撤销、好友列表、好友管理页、主页加好友、删除好友、FRIENDS 权限实时联动）；第 3 期 = 管理员后台 + 正式部署（尚未开始）。
+> **当前进度：第 1、2、3 期均已交付；第 3 期 = 管理员后台 + 可迁移的部署/备份/迁移层。已验证（本机无 Docker：部署层仅静态/函数级验证，首次 Linux 上线须实机验收 + 恢复演练）。下一步：确认第 3 期并提供云服务器/域名/Docker 情况即可上线。**  
+> 按约定分期：第 1 期 = 数据库全量设计 + 基础鉴权 + 上传预览播放下载 + 三档权限；第 2 期 = 好友体系；第 3 期 = 管理员后台（独立认证/限流，总览/用户/全部素材含私密/好友关系/申请记录，预览/下载只读）+ 生产部署与整站迁移方案。
 
 ## 开源仓库说明
 
 - 许可证：**MIT**（见 [`LICENSE`](LICENSE)）。
-- 仓库只包含源码、文档、测试脚本/测试素材和精选截图；**不包含**本机私有配置与生成物：`.env`、`backend/.mvn/maven.config`、`frontend/.npmrc`、`backend/logs/`、`backend/uploads/`、`frontend/node_modules/`、`frontend/dist/`、`test-results/`，以及任何真实管理员/数据库口令、JWT 密钥或测试账号密码。克隆后按 [`docs/06-启动部署文档.md`](docs/06-启动部署文档.md) 复制 `.env.example` 为 `.env` 并填写自己的值；Maven/npm 使用默认缓存即可（本机开发可用 `-Dmaven.repo.local` / `npm_config_cache` 指向空间充足的分区）。
+- 仓库只包含源码、文档、测试脚本/测试素材和精选截图；**不包含**本机私有配置与生成物：`.env`、`deploy/.env.production`、`deploy/data/`、`deploy/backups/`、`backend/.mvn/maven.config`、`frontend/.npmrc`、`backend/logs/`、`backend/uploads/`、`frontend/node_modules/`、`frontend/dist/`、`test-results/`，以及任何真实管理员/数据库口令、JWT 密钥或测试账号密码。克隆后按 [`docs/06-启动部署文档.md`](docs/06-启动部署文档.md) 复制 `.env.example` 为 `.env` 并填写自己的值；生产部署按 [`docs/14-部署与迁移.md`](docs/14-部署与迁移.md) 复制 `deploy/.env.production.example` 为 `deploy/.env.production`。Maven/npm 使用默认缓存即可（本机开发可用 `-Dmaven.repo.local` / `npm_config_cache` 指向空间充足的分区）。
 - 文档中出现的 `F:` 盘路径、`127.0.0.1:3307` 隔离 MySQL 等，均为本次开发机器的实测环境示例；换机请按实际环境调整。
-- 已交付范围：第 1 期（基础鉴权 + 上传预览播放下载 + 三档权限）与第 2 期（好友体系）；第 3 期管理员后台仍待开发。安全审查与修复记录见 [`docs/09-独立安全审查报告-第1期.md`](docs/09-独立安全审查报告-第1期.md)、[`docs/12-独立安全审查报告-第2期.md`](docs/12-独立安全审查报告-第2期.md)，测试报告见 [`docs/07-测试报告-第1期.md`](docs/07-测试报告-第1期.md) 与 [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md)。
+- 已交付范围：第 1 期（基础鉴权 + 上传预览播放下载 + 三档权限）、第 2 期（好友体系）、第 3 期（只读管理员后台 + 可迁移部署/备份/迁移层）。安全审查报告见 [`docs/09`](docs/09-独立安全审查报告-第1期.md)、[`docs/12`](docs/12-独立安全审查报告-第2期.md)、[`docs/16`](docs/16-独立安全审查报告-第3期.md)；测试报告见 [`docs/07`](docs/07-测试报告-第1期.md)、[`docs/11`](docs/11-第2期-测试报告.md)、[`docs/15`](docs/15-第3期-测试报告.md)。
 
 ## 交付文档（按约定顺序）
 
@@ -39,7 +39,11 @@ git clone https://gitee.com/li-longzhou/AAALife.git
 | 10 | [`docs/10-第2期-好友体系.md`](docs/10-第2期-好友体系.md) | 第 2 期好友体系：状态机/数据库复用、8 个接口与错误码、后端/前端结构、交互、验收约定 |
 | 11 | [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md) | 第 2 期验收结果、覆盖矩阵、第 1 期回归、安全审查结论、已知限制、复现命令 |
 | 12 | [`docs/12-独立安全审查报告-第2期.md`](docs/12-独立安全审查报告-第2期.md) | 第 2 期独立安全/权限审查全文（无 Critical/High/Medium；3 LOW 已知限制 + 1 LOW 已修复） |
-| — | [`docs/screenshots/`](docs/screenshots/) | 42 张界面截图（第 1 期 + 第 2 期好友申请/好友列表/好友视角/删除确认/移动端等 7 张精选） |
+| 13 | [`docs/13-第3期-管理员后台.md`](docs/13-第3期-管理员后台.md) | 第 3 期管理员后台契约：独立 Cookie/登录/限流、9 个只读数据接口、错误码、`/admin/**` 页面与验收要求 |
+| 14 | [`docs/14-部署与迁移.md`](docs/14-部署与迁移.md) | 可迁移部署 runbook：Docker Compose + Caddy + MySQL、数据目录、首次部署、HTTPS、日常备份、整站迁移导出/新机恢复/回滚/恢复演练/排障 |
+| 15 | [`docs/15-第3期-测试报告.md`](docs/15-第3期-测试报告.md) | 第 3 期验收结果（管理员 208/59、后端 396、回归、HIGH 修复、部署静态验证）、已知限制、复现命令 |
+| 16 | [`docs/16-独立安全审查报告-第3期.md`](docs/16-独立安全审查报告-第3期.md) | 第 3 期独立安全/部署审查全文（HIGH-01 修复关闭；残余 LOW/INFO 清单） |
+| — | [`docs/screenshots/`](docs/screenshots/) | 51 张界面截图（第 1/2 期 + 第 3 期管理台 9 张精选：登录、总览、用户、全部素材、图片/视频预览、好友关系/申请、移动端） |
 
 ## 快速启动（本机当前环境）
 
@@ -91,13 +95,20 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 ```
 
 - 全部配置见根目录 [`.env`](.env)（本地、不提交）与 [`.env.example`](.env.example)；管理员由启动时的 `ADMIN_*` 环境变量首次创建（本地 `.env` 里是随机占位口令，正式使用前请换成你的账号密码）。
+- **管理员后台**：本地访问 `http://localhost:5173/admin/login`（用户前台不提供任何入口链接）；使用 `.env` 的 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 登录。管理员与普通用户是**独立 Cookie/Token 会话**；后台全部只读（不改/不删用户、素材、好友），可看全部用户、全部素材（含 PRIVATE）、好友关系、好友申请与预览/下载。
+- **正式部署 / 迁移**：完整方案见 [`docs/14-部署与迁移.md`](docs/14-部署与迁移.md)（`deploy/`：Docker Compose + Caddy 2 + MySQL 8；`only web` 暴露 80/443；数据在 `deploy/data/*`；`backup.sh` / `export-migration.sh` / `import-migration.sh` / `verify.sh`）。**本机无 Docker，Compose 未在开发机实跑**；首次在 Linux 云服务器上线须按 runbook 完成实机验收 + 恢复演练。
 - 数据库初始化（新库）：执行 `sql/01_schema.sql`；旧库升级：`sql/02_security_hardening_migration.sql`；详细步骤、Nginx 参考、生产安全项见 [`docs/06-启动部署文档.md`](docs/06-启动部署文档.md)。
 - 本机 C 盘空间很小：Maven repo、npm cache、上传目录、multipart 临时目录均指向 F 盘（`.mvn/maven.config` / `.npmrc` / `.env`）。
 
-## 验收结果（第 1 期 + 第 2 期摘要）
+## 验收结果（第 1 期 + 第 2 期 + 第 3 期摘要）
 
 | 测试 | 结果 |
 |---|---|
+| **第 3 期 · 管理员 API 验收**（`scripts/admin_smoke_test.py`） | **208 / 208 通过** |
+| **第 3 期 · 管理员浏览器 E2E**（`scripts/e2e_admin_phase3.py`，Playwright） | **59 / 59 通过**，18 张现场截图，0 未捕获 JS 异常 |
+| **第 3 期 · 后端管理员端到端自测**（`backend/scripts/admin-smoke.mjs`） | **396 / 396 通过**；限流专项 37/37、配置化限流 10/10 |
+| **第 3 期 · 独立安全审查** | **HIGH-01 已修复并独立复核关闭**；无 Medium/Critical；残余 LOW/INFO 见 docs/16 |
+| **第 3 期 · 部署/迁移层静态验证** | `validate_deploy` **261/0**、`selftest` **93/0**、独立部署工具 **30/30**、`bash -n` 11 脚本通过；**本机无 Docker，未实机运行** |
 | **第 2 期 · 独立好友 API 验收**（`scripts/friend_smoke_test.py`） | **231 / 231 通过** |
 | **第 2 期 · 独立好友浏览器 E2E**（`scripts/e2e_friends_phase2.py`，Playwright） | **45 / 45 通过**，无未捕获 JS 异常，19 张现场截图 |
 | **第 2 期 · 后端好友端到端自测**（`backend/scripts/friend-smoke.mjs`） | **268 / 268 通过**（并发/IDOR/权限/边界） |
@@ -108,16 +119,16 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 | 第 1 期 · 后端自测（整改后 `smoke-test.mjs` 等） | 477 + 94 + 16 + 29 + 7 全部通过 |
 | 第 1 期 · 独立安全审查 | 1 HIGH + 2 MEDIUM 已修复并回归；7 LOW 记录为已知限制 |
 
-第 1 期的三档权限矩阵、上传/预览/视频播放、下载、筛选排序、编辑/删除、退出/改密/重置、响应式、404 等证据见 [`docs/07-测试报告-第1期.md`](docs/07-测试报告-第1期.md)；第 2 期好友申请/好友列表/主页加好友/FRIENDS 实时权限/删除/409 冲突/守卫回跳/移动端等证据见 [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md) 与 [`docs/screenshots/`](docs/screenshots/)。
+第 1 期的三档权限矩阵、上传/预览/视频播放、下载、筛选排序、编辑/删除、退出/改密/重置、响应式、404 等证据见 [`docs/07-测试报告-第1期.md`](docs/07-测试报告-第1期.md)；第 2 期好友申请/好友列表/主页加好友/FRIENDS 实时权限/删除/409 冲突/守卫回跳/移动端等证据见 [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md)；第 3 期管理员登录/限流/只读数据/预览下载/守卫与部署静态验证见 [`docs/15-第3期-测试报告.md`](docs/15-第3期-测试报告.md) 与 [`docs/screenshots/`](docs/screenshots/)。
 
-## 已实现范围（第 1 期 + 第 2 期）
+## 已实现范围（第 1 期 + 第 2 期 + 第 3 期）
 
 ### 第 1 期
 
 - **账号与鉴权**：用户名支持大小写字母（**保留注册时的大小写**；登录/查重/主页路径匹配不区分大小写，`Alice` 与 `alice` 视为同一用户名）；邮箱验证码注册（必填邮箱、注册也验证）、登录、退出、修改密码、邮箱验证码重置密码；JWT Access 30 分钟 + Refresh 7 天（HttpOnly Cookie、轮换、退出/改密/重置撤销）；`token_version` 让旧 Access 立即失效；登录态持久化与 401 自动刷新；个人资料（昵称/简介/头像）。
 - **多媒体资源**：图片 `jpg/jpeg/png/gif/webp` ≤50MiB；视频 `mp4/webm`（默认 2GiB，可配）；批量选择最多 20 个、逐条选可见范围、并发 2；在线图片预览、视频网页播放（Range 206）、下载原文件；按类型筛选、上传时间排序、分页；标题/描述/可见范围编辑；删除（二次确认）。
 - **三档权限**：`PUBLIC` / `FRIENDS` / `PRIVATE` 绑定单条素材；`MediaPermissionService` 统一判定列表/详情/stream/download/PATCH/DELETE；游客 401 / 登录越权 403 / 非本人管理 40302；下载与预览均鉴权、不暴露静态直链；`FRIENDS` 读 `friend_relation`，解除好友立即失效。
-- **管理员（仅基础）**：环境变量初始化唯一管理员（`admin_slot` DB 唯一约束）；管理员不能从普通登录入口进入（40310）；普通用户不可提权；管理员只读旁路仅在权限工具类预留，**后台接口与页面在第 3 期**。
+- **管理员（仅基础）**：环境变量初始化唯一管理员（`admin_slot` DB 唯一约束）；管理员不能从普通登录入口进入（40310）；普通用户不可提权；管理员只读旁路在第 3 期后台审计接口中启用。
 - **安全**：扩展名 + 声明 MIME + 文件头魔数校验；50MiB+1→413；空文件/字段校验；参数化 SQL；Vue 无 `v-html`；邮箱 `utf8mb4_bin` 精确匹配 + 重置码绑定库中邮箱；匿名 multipart 鉴权前不落盘（延迟解析 + 硬上限）；HttpOnly Cookie；访问级安全响应头在 Nginx 参考中给出。
 
 ### 第 2 期 · 好友体系（已交付）
@@ -129,23 +140,33 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 - **入口与移动端**：登录用户顶部「好友」导航 + 用户菜单「好友管理」；`/friends` 需登录（游客 → `/login?redirect=...`，登录后安全回跳），覆盖空态/加载/错误重试/409 冲突刷新；390/360 手机与 820 平板布局均已验证。
 - **并发/一致性**：发送申请按 userId 升序锁双方用户行 + `pending_slot` 唯一索引兜底；accept/reject/cancel 申请行 `FOR UPDATE` + 条件更新；accept 同事务 `INSERT IGNORE` 双向两行；删除好友单条 SQL 原子删两行。
 
+### 第 3 期 · 管理员后台 + 可迁移部署层（已交付）
+
+- **独立管理员认证**：`/admin/login` → `POST /api/admin/auth/login`；独立 `admin_access_token`（Path=/api/admin）/`admin_refresh_token`（Path=/api/admin/auth）HttpOnly Cookie，与普通用户 Cookie 完全隔离；普通登录仍拒绝管理员（40310）。支持 refresh 轮换、logout 撤销全部 admin refresh + 递增 token_version。
+- **额外防护**：管理员密码错误/非管理员/不存在统一 40120；**两层内存限流**——解析后账号 + 可信 IP 5 次/15min、账号级跨 IP 20 次/15min → 42920（`retryAfterSeconds`/`Retry-After`）；仅 loopback/private remote 采信 XFF 且 Caddy 覆盖 XFF；`no-store`、noindex、用户前台无后台入口；HIGH-01（Unicode 等价用户名/XFF 绕过）修复并独立复核关闭。
+- **只读管理台 `/admin/**`**（独立深墨/暖金 AdminLayout + admin store）：`/admin` 数据总览（用户/素材/字节/可见性/好友/申请 + 最近上传）、`/admin/users`（搜索/分页/素材数/好友数/查看素材）、`/admin/media`（全部用户全部可见性含 PRIVATE、上传记录、筛选/搜索/排序/分页、图片/视频预览、下载原文件）、`/admin/friends`（每对去重的好友关系 + 4 状态好友申请记录）；**无改/删/上传操作**；游客/普通用户访问被守卫送 `/admin/login`，后端仍强制 40100/40300；390/360 移动端适配。
+- **部署可迁移（Docker Compose + Caddy 2 + MySQL 8）**：`deploy/` 三容器（db/backend/web），仅 web 发布 80/443；Caddy 自动 HTTPS、安全头/CSP/HSTS、SPA fallback、`/uploads/*` 404、`/api` 反代；backend 非 root UID 10001；数据在 `deploy/data/{mysql,uploads,multipart-tmp,logs,caddy}`；镜像从仓库根构建，不依赖本机 F 盘路径/缓存。
+- **备份 / 整站迁移 / 新机恢复**：`backup.sh`（mysqldump 一致快照 + uploads + manifest + sha256，支持 `--with-config`、保留策略、可选 rclone 异地）；`export-migration.sh` 追加 `source.tar.gz`（git archive/源码）构成整站迁移包（默认要求停写、600 + `.sha256`）；`import-migration.sh` 校验/安全解包/默认拒绝覆盖（`--force` 自动 pre-restore 备份）/db 导入/uploads 还原/manifest 行数校验/启动/verify；`restore.sh` 回滚；`verify.sh`、`status.sh`、`logs.sh`、`down.sh`、`up.sh`；`validate_deploy.py` / `selftest.sh` 静态与函数级自检；docs/14 含首次部署、HTTPS、管理员改密、迁移导出/新机恢复/回滚/恢复演练/故障排查与未实测边界。
+
 ## 范围边界（按确认不做 / 后续期）
 
 - **第 2 期（已交付）**：好友申请/撤销/同意/拒绝、好友列表、好友申请列表、删除好友、`/friends` 好友管理页、主页「加好友」与四态操作；见上。不包含好友搜索/分组/备注/私信/拉黑/通知/申请历史分页。
-- **第 3 期（待你确认后开始）**：`/api/admin/**` 独立路由分组、管理员登录与额外防护、用户总览、任意用户全部素材（含私密）、全部好友关系、上传记录、管理员预览/下载（只读）；正式部署文档/脚本（本阶段已给启动文档与 Nginx 参考）。
-- **不做**：直播/推流、评论、点赞、收藏、私信、好友搜索/分组/备注/拉黑/通知、付费会员、视频转码、移动 App；管理员好友关系总览与全部好友申请记录留待第 3 期。
+- **第 3 期（已交付）**：管理员后台（独立认证/限流、总览、用户、全部素材含 PRIVATE 与上传记录、好友关系、好友申请、预览/下载，仅只读）+ 生产 Docker Compose/Caddy/MySQL 部署与备份/整站迁移/新机恢复；见上。**部署层未在本机 Docker 实跑**，首次 Linux 上线须按 docs/14 实机验收与恢复演练。
+- **不做（第 3 期范围外）**：管理员写操作（改/删用户、素材、好友）、管理员改密 UI/多管理员/审计操作表、高可用/多副本、自动异地备份/监控告警/CI-CD、对象存储直传、MySQL PITR/主从、DNS-01、CDN/WAF；用户侧直播/推流、评论、点赞、收藏、私信、好友搜索/分组/备注/拉黑/通知、付费会员、视频转码、移动 App。
 - **已知限制（第 1 期）**：无 IP 级限流/登录锁定；文件魔数校验为浅层；未内置 CSP（部署层补）；真实 SMTP 成功投递未测；2GiB 真实大视频未测；MP4 播放取决于编码；详见 `docs/07 §8` 与 `docs/09`。
-- **已知限制（第 2 期好友安全审查）**：L2-01 logout 仅在携带当前有效 Refresh 时递增 `token_version`（M-02 残边）；L2-02 CSRF 依赖 `SameSite=Lax` + CORS 白名单；L2-03 `INSERT IGNORE` 吞错、申请 id 存在性 oracle、好友申请无冷却/限流；L2-04 已修复。详见 [`docs/12-独立安全审查报告-第2期.md`](docs/12-独立安全审查报告-第2期.md) 与 [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md) §4。
+- **已知限制（第 2 期好友安全审查）**：L2-01 logout 仅在携带当前有效 Refresh 时递增 `token_version`（M-02 残边）；L2-02 CSRF 依赖 `SameSite=Lax` + CORS 白名单；L2-03 `INSERT IGNORE` 吞错、申请 id 存在性 oracle、好友申请无冷却/限流；L2-04 已修复。
+- **已知限制（第 3 期安全审查，详见 docs/16 §四）**：账号级 20 次限流可被 4+ IP 用于 15 分钟 admin 登录 DoS（权衡）；登录输入无长度上限/无限流 map 硬上限清空/无 per-IP 总量、XFF 信任边界依赖 compose/Caddy 拓扑、迁移包非签名、Cookie-only admin 访问 40100 文档说明；均 Low/Info 不阻断。Docker 运行时/真实证书/恢复全链路/监控/HA 等未验证（docs/14 §1.3、§18）。详见 [`docs/12-独立安全审查报告-第2期.md`](docs/12-独立安全审查报告-第2期.md) 与 [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md) §4。
 
 ## 目录速览
 
 ```text
 AAALife/
-├─ docs/                  # 01…12 文档 + screenshots/（42 张）
+├─ docs/                  # 01…16 文档 + screenshots/（51 张）
+├─ deploy/                # 可迁移部署层：Compose+Caddy+MySQL、备份/迁移/恢复脚本、静态校验与自测、docs/14 runbook
 ├─ sql/                   # 00_drop_all / 01_schema / 02_security_hardening_migration
 ├─ backend/               # Spring Boot 后端（README、scripts、src）
 ├─ frontend/              # Vue 3 前端（README、src、dist）
-├─ scripts/               # api_smoke_test.py / e2e_browser_phase1.py / friend_smoke_test.py / e2e_friends_phase2.py / security_regression_test.py / dev-mysql.ps1
+├─ scripts/               # api_smoke_test.py / e2e_browser_phase1.py / friend_smoke_test.py / e2e_friends_phase2.py / admin_smoke_test.py / e2e_admin_phase3.py / security_regression_test.py / dev-mysql.ps1
 ├─ test-assets/           # 测试图片/视频/非法文件
 ├─ test-results/          # 验收报告与截图（gitignored）
 ├─ .env / .env.example / .gitignore
@@ -154,4 +175,4 @@ AAALife/
 
 ## 下一步
 
-第 2 期好友体系已交付（验收见 [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md)）。你确认后，我按约定进入 **第 3 期：管理员后台 + 正式部署**（`/api/admin/**` 独立路由与登录防护、用户总览、任意用户全部素材含私密、全部好友关系、上传记录、只读管理操作；正式部署脚本/HTTPS 文档）。如需先调整第 2 期的任何点（例如好友申请限流、是否有搜索等），直接告诉我。
+第 3 期已交付（验收见 [`docs/15-第3期-测试报告.md`](docs/15-第3期-测试报告.md)，部署迁移见 [`docs/14-部署与迁移.md`](docs/14-部署与迁移.md)）。你确认后，请提供：**云服务器系统/架构、能否装 Docker + Compose、域名与 ACME 邮箱、是否有云盘/对象存储用于异地备份**；即可按 docs/14 上线（首次需在服务器实机验证 Compose/HTTPS/备份恢复演练）。如需先调整第 3 期（例如管理员只读范围、限流阈值、部署方式/端口等），直接告诉我。

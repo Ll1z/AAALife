@@ -1,0 +1,8 @@
+# 保证部署/跨平台脚本与配置在 Linux 上以 LF 检出（Windows 开发机也不改变仓库内容）
+*.sh text eol=lf
+*.py text eol=lf
+*.mjs text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+deploy/** text eol=lf

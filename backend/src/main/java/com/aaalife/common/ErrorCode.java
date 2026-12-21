@@ -4,7 +4,8 @@ import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /**
- * 统一业务错误码（第 1 期见 docs/02 第 1.4 节；第 2 期好友体系见 docs/10 第 2 节）。
+ * 统一业务错误码（第 1 期见 docs/02 第 1.4 节；第 2 期好友体系见 docs/10 第 2 节；
+ * 第 3 期管理员后台见 docs/13 第 1.4 节）。
  *
  * <p>40403/40404/40405/40500/41600 是契约错误码表未覆盖场景的补充码：
  * 头像不存在、磁盘文件缺失、接口不存在、方法不支持、Range 不可满足。
@@ -24,6 +25,7 @@ public enum ErrorCode {
     ACCESS_TOKEN_INVALID(40102, 401, "登录凭证无效"),
     REFRESH_TOKEN_INVALID(40103, 401, "Refresh Token 无效或已过期"),
     LOGIN_FAILED(40110, 401, "用户名或密码错误"),
+    ADMIN_LOGIN_FAILED(40120, 401, "管理员用户名或密码错误"),
 
     FORBIDDEN(40300, 403, "无权限访问该接口"),
     MEDIA_FORBIDDEN(40301, 403, "无权访问该资源"),
@@ -52,6 +54,7 @@ public enum ErrorCode {
     FILE_TYPE_UNSUPPORTED(41500, 415, "文件类型不支持"),
     RANGE_NOT_SATISFIABLE(41600, 416, "请求的范围不合法"),
     CODE_TOO_FREQUENT(42900, 429, "验证码请求过于频繁"),
+    ADMIN_LOGIN_LOCKED(42920, 429, "登录失败次数过多，请稍后再试"),
 
     INTERNAL_ERROR(50000, 500, "服务器内部错误");
 

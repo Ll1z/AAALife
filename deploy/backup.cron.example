@@ -1,0 +1,91 @@
+# ============================================================================
+# AAALife · 定期备份 / 异地同步示例（cron + systemd timer 二选一，不是自动安装）
+# ----------------------------------------------------------------------------
+# 重要：
+#   * 本机备份 ≠ 异地备份！服务器过期、欠费、被回收、磁盘损坏会连同 deploy/backups 一起消失。
+#     生成备份后必须立刻把归档 + .sha256 复制到旧服务器之外（电脑/对象存储/另一台机器）。
+#   * 至少保留 7 份；本脚本默认保留 14 份 / 30 天（BACKUP_KEEP_COUNT / BACKUP_KEEP_DAYS）。
+#   * 备份默认不含配置（--with-config 才含 .env.production 明文，谨慎）。
+#     日常备份不要加 --with-config；.env.production 单独离线加密保管（密码管理器/加密 U 盘）。
+#   * 迁移前另做整站迁移包：
+#       sudo ./deploy/down.sh --app-only && sudo ./deploy/export-migration.sh --with-config
+#   * 所有命令用 root 运行（读取 0750 的 uploads、写 0700 的 backups、调用 docker）。
+#   * 假设部署目录为 /opt/aaalife（按实际修改）。scheduled 任务请设置 PATH（见下）。
+# ============================================================================
+
+
+# ----------------------------------------------------------------------------
+# 方案 A：cron（最简单；把下面内容保存为 /etc/cron.d/aaalife-backup，权限 0644、属主 root）
+# ----------------------------------------------------------------------------
+# SHELL=/bin/bash
+# PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+#
+# # 每天 03:15 备份（flock 防止重叠；日志 /var/log/aaalife-backup.log，请按需 logrotate）
+# 15 3 * * * root flock -n /run/aaalife-backup.lock bash -c 'cd /opt/aaalife && ./deploy/backup.sh >> /var/log/aaalife-backup.log 2>&1'
+#
+# # 可选：备份后立即异地同步（示例：rsync 到你的电脑/另一台服务器；需提前配好 SSH key）
+# # 30 3 * * * root rsync -a --delete /opt/aaalife/deploy/backups/ backup@your-offsite-host:/srv/aaalife-backups/ >> /var/log/aaalife-offsite.log 2>&1
+#
+# # 说明：也可在 .env.production 设置 BACKUP_REMOTE=rclone-remote:path（先 rclone config），
+# #       backup.sh 成功后会自动 rclone copy 归档与 .sha256；rclone 失败会让脚本非 0 退出。
+#
+# 检查 cron 是否在跑：
+#   systemctl status cron 2>/dev/null || systemctl status crond
+#   tail -n 50 /var/log/aaalife-backup.log
+#   ls -lh /opt/aaalife/deploy/backups/
+
+
+# ----------------------------------------------------------------------------
+# 方案 B：systemd timer（日志进 journald；Persistent=true 可补跑停机错过的一次）
+# 保存下面 service 为 /etc/systemd/system/aaalife-backup.service
+# 保存下面 timer  为 /etc/systemd/system/aaalife-backup.timer
+# 然后：systemctl daemon-reload && systemctl enable --now aaalife-backup.timer
+# 查看：systemctl list-timers aaalife-backup.timer；journalctl -u aaalife-backup.service -n 50
+# ----------------------------------------------------------------------------
+# [Unit]
+# Description=AAALife daily backup (Docker deploy)
+# After=docker.service network-online.target
+# Wants=network-online.target
+#
+# [Service]
+# Type=oneshot
+# WorkingDirectory=/opt/aaalife
+# ExecStart=/opt/aaalife/deploy/backup.sh
+# Nice=10
+# IOSchedulingClass=idle
+# # 同一时间只允许一次备份（systemd 已默认单实例，这里再保险）
+# # 如需把输出另存文件，可改为：
+# # ExecStart=/bin/bash -c '/opt/aaalife/deploy/backup.sh >> /var/log/aaalife-backup.log 2>&1'
+#
+# [Install]
+# WantedBy=multi-user.target
+#
+# --- /etc/systemd/system/aaalife-backup.timer ---
+# [Unit]
+# Description=Run AAALife backup daily
+#
+# [Timer]
+# OnCalendar=*-*-* 03:15:00
+# RandomizedDelaySec=15m
+# Persistent=true
+# Unit=aaalife-backup.service
+#
+# [Install]
+# WantedBy=timers.target
+
+
+# ----------------------------------------------------------------------------
+# 异地副本建议（任选其一或组合；务必先演练一次「从异地副本恢复」）
+# ----------------------------------------------------------------------------
+# 1) scp/rsync 到自己的电脑：
+#      scp root@<server>:/opt/aaalife/deploy/backups/aaalife-backup-*.tar.gz* ./aaalife-offsite/
+#      （下载后在本地执行 sha256sum -c <file>.sha256）
+# 2) 对象存储：rclone copy /opt/aaalife/deploy/backups/ remote:aaalife-backups/ --include 'aaalife-backup-*.tar.gz*'
+# 3) 另一台服务器 rsync；注意保留周期与加密（备份含用户私密照片/视频）。
+# 4) .env.production（数据库/JWT/管理员/SMTP 密钥）不要和备份放在同一处：单独加密保管（如 age/gpg/密码管理器）。
+#
+# 恢复演练（每季度至少一次；用另一台机器/VM，不要在生产机上直接 --force！）：
+#   * 新 VM 按 docs/14「新服务器恢复」/「恢复演练」走一遍迁移包导入 + verify.sh；
+#   * 记录实际耗时、恢复后的行数/uploads 数量、管理员能否登录、素材能否预览/下载；
+#   * 只用日常备份包恢复数据时：import-migration.sh --archive /path/aaalife-backup-....tar.gz \n#     （backup 包无源码，需已有工程；加 --skip-source 亦可）。
+#   * 演练完成销毁 VM/清理临时包；不要把含密钥/用户数据的演练环境暴露公网。
