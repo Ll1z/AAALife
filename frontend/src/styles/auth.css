@@ -1,0 +1,340 @@
+/* ============================================================
+   登录 / 注册 / 重置密码 表单共用样式（AuthShell 内的右侧内容）
+   ============================================================ */
+
+.auth-head {
+  margin-bottom: 20px;
+}
+
+.auth-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+.auth-eyebrow::before {
+  content: '';
+  width: 18px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.auth-title {
+  margin-top: 10px;
+  font-family: var(--font-cn-display);
+  font-size: clamp(26px, 2.3vw, 31px);
+  font-weight: 700;
+  line-height: 1.34;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.auth-subtitle {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.75;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- Tabs ---------- */
+
+.auth-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  padding: 4px;
+  margin-bottom: 20px;
+  border-radius: 999px;
+  background: rgba(74, 54, 38, 0.065);
+  border: 1px solid rgba(74, 54, 38, 0.05);
+}
+
+.auth-tabs__thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    0 6px 14px -8px rgba(81, 54, 32, 0.4),
+    0 1px 2px rgba(81, 54, 32, 0.05);
+  transition: transform 0.32s var(--ease-out);
+}
+
+.auth-tabs__thumb.is-right {
+  transform: translateX(100%);
+}
+
+.auth-tab {
+  position: relative;
+  z-index: 1;
+  height: 40px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  transition: color 0.24s ease;
+}
+
+.auth-tab:hover {
+  color: var(--ink-soft);
+}
+
+.auth-tab.is-active {
+  color: var(--ink);
+}
+
+.auth-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- 表单 ---------- */
+
+.auth-form {
+  margin-top: 2px;
+}
+
+.auth-form .el-form-item {
+  margin-bottom: 16px;
+}
+
+.auth-form .el-form-item__label {
+  font-size: 12.5px;
+}
+
+.auth-field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.auth-field-row .el-form-item {
+  min-width: 0;
+}
+
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.code-row .el-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.el-button.send-code-btn {
+  flex: 0 0 122px;
+  width: 122px;
+  height: 46px;
+  padding: 0 8px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  background-color: var(--accent-wash);
+  border-color: rgba(198, 95, 62, 0.24);
+  white-space: nowrap;
+}
+
+.el-button.send-code-btn:hover:not(.is-disabled):not(.is-loading) {
+  color: var(--accent-deep);
+  background-color: #f9e0d4;
+  border-color: rgba(198, 95, 62, 0.45);
+}
+
+.el-button.send-code-btn.is-disabled {
+  color: var(--muted);
+  background-color: rgba(74, 54, 38, 0.055);
+  border-color: transparent;
+}
+
+.el-button.send-code-btn.is-loading {
+  color: var(--accent-strong);
+  background-color: var(--accent-wash);
+  border-color: rgba(198, 95, 62, 0.24);
+}
+
+.field-note {
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted-light);
+}
+
+.auth-forgot {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px 2px 16px 0;
+}
+
+.auth-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  border-radius: 6px;
+  transition: color 0.2s ease;
+}
+
+.auth-link:hover {
+  color: var(--accent-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 14px;
+  padding: 5px 10px 5px 4px;
+  border-radius: 999px;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.auth-back:hover {
+  color: var(--ink);
+  background: rgba(74, 54, 38, 0.055);
+}
+
+.auth-back .el-icon {
+  font-size: 13px;
+}
+
+.form-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 0 14px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--danger-wash);
+  border: 1px solid rgba(182, 74, 60, 0.18);
+  color: var(--danger-strong);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.form-alert .el-icon {
+  flex: none;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--danger);
+}
+
+.el-button.auth-submit {
+  width: 100%;
+  height: 50px;
+  margin-top: 4px;
+  border-radius: 16px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.auth-alt {
+  margin-top: 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.auth-text-btn {
+  display: inline;
+  margin-left: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  border-radius: 5px;
+  padding: 2px 3px;
+  transition: color 0.2s ease;
+}
+
+.auth-text-btn:hover {
+  color: var(--accent-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--muted-light);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.auth-policy {
+  margin-top: 14px;
+  text-align: center;
+  color: var(--muted-light);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+@media (max-width: 480px) {
+  .auth-title {
+    font-size: 25px;
+  }
+
+  .auth-field-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .auth-head {
+    margin-bottom: 16px;
+  }
+
+  .auth-tabs {
+    margin-bottom: 16px;
+  }
+
+  .auth-form .el-form-item {
+    margin-bottom: 14px;
+  }
+
+  .el-button.send-code-btn {
+    flex-basis: 108px;
+    width: 108px;
+    font-size: 12px;
+  }
+
+  .el-button.auth-submit {
+    height: 48px;
+  }
+}

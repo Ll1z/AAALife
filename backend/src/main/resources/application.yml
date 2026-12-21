@@ -1,0 +1,131 @@
+# ============================================================================
+# AAALife 第 1 期后端配置
+# - 所有敏感/环境相关配置从仓库根目录 .env 加载（spring.config.import）
+# - 下面所有 ${UPPER_CASE:default} 占位符同时兼容“真实环境变量”和“.env 导入属性”
+#   （.env 是 UPPER_SNAKE_CASE，Spring 的 relaxed binding 不会自动映射到
+#    server.port / spring.datasource.url 这类名字，因此这里显式做映射）
+# - 启动目录：backend/（mvn spring-boot:run 或 java -jar target/aaalife-backend.jar）
+#   也支持在仓库根目录运行 java -jar backend/target/aaalife-backend.jar
+# ============================================================================
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force-request: true
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: aaalife-backend
+  main:
+    banner-mode: "off"
+  # 仓库根 .env（backend 目录下启动时是 ../.env；仓库根目录启动时是 .env）
+  config:
+    import: "optional:file:../.env[.properties],optional:file:.env[.properties]"
+  datasource:
+    url: "${DB_URL:jdbc:mysql://127.0.0.1:3306/media_share?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}"
+    username: "${DB_USERNAME:media_app}"
+    password: "${DB_PASSWORD:}"
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      pool-name: AAALifeHikariPool
+      maximum-pool-size: 12
+      minimum-idle: 2
+      connection-timeout: 10000
+      idle-timeout: 300000
+      max-lifetime: 1800000
+  # 安全整改 M-01：multipart 延迟解析 + 容器级硬上限。
+  # - resolve-lazily=true：鉴权拦截器（AuthInterceptor）在参数解析之前拒绝匿名上传，
+  #   未认证的 multipart 请求不会在 401 前落盘；已登录请求才会解析 multipart。
+  # - 容器硬上限：max-file-size=UPLOAD_HARD_MAX_BYTES（默认 2GB，Spring DataSize 按二进制 1024 进制，
+  #   即 2GiB=2147483648B），max-request-size=UPLOAD_HARD_MAX_REQUEST_BYTES（默认 2064MB，给 multipart
+  #   头尾/文本字段留 16MiB 余量）；超限在解析阶段即被拒绝并由全局异常处理转成 41300。
+  # - 业务层仍保留图片 50MiB / 视频 VIDEO_MAX_BYTES 的精确校验（更小者先生效）。
+  # - VIDEO_MAX_BYTES=-1 只取消“业务层视频上限”，并不能突破 UPLOAD_HARD_MAX_* 硬上限；
+  #   要真正允许 >2GiB 上传，运维必须同步调大 UPLOAD_HARD_MAX_BYTES 与 UPLOAD_HARD_MAX_REQUEST_BYTES。
+  # - 大文件全部落到 F 盘 multipart 临时目录，避免写满 C 盘 java.io.tmpdir。
+  servlet:
+    multipart:
+      enabled: true
+      resolve-lazily: true
+      max-file-size: ${UPLOAD_HARD_MAX_BYTES:2GB}
+      max-request-size: ${UPLOAD_HARD_MAX_REQUEST_BYTES:2064MB}
+      file-size-threshold: 0
+      location: "${MULTIPART_TEMP_DIR:F:/AAALife-dev/multipart-tmp}"
+  jackson:
+    time-zone: Asia/Shanghai
+    default-property-inclusion: always
+    deserialization:
+      fail-on-unknown-properties: false
+  mail:
+    host: "${MAIL_HOST:}"
+    port: ${MAIL_PORT:465}
+    username: "${MAIL_USERNAME:}"
+    password: "${MAIL_PASSWORD:}"
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: ${MAIL_SSL:true}
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-enum-type-handler: org.apache.ibatis.type.EnumTypeHandler
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+logging:
+  file:
+    name: "${LOG_FILE:logs/aaalife-backend.log}"
+  level:
+    root: INFO
+    com.aaalife: INFO
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 7
+      total-size-cap: 100MB
+
+app:
+  jwt:
+    secret: "${JWT_SECRET:}"
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:1800}
+    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:604800}
+  cookie:
+    secure: ${COOKIE_SECURE:false}
+  cors:
+    allowed-origins: "${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}"
+  upload:
+    dir: "${UPLOAD_DIR:./uploads}"
+    image-max-bytes: ${IMAGE_MAX_BYTES:52428800}
+    video-max-bytes: ${VIDEO_MAX_BYTES:2147483648}
+    max-batch-count: ${MAX_BATCH_COUNT:20}
+    multipart-temp-dir: "${MULTIPART_TEMP_DIR:F:/AAALife-dev/multipart-tmp}"
+  email:
+    smtp-enabled: ${SMTP_ENABLED:false}
+    from: "${MAIL_FROM:}"
+    code-ttl-seconds: ${EMAIL_CODE_TTL_SECONDS:600}
+    code-cooldown-seconds: ${EMAIL_CODE_COOLDOWN_SECONDS:60}
+    code-max-attempts: ${EMAIL_CODE_MAX_ATTEMPTS:5}
+  admin:
+    username: "${ADMIN_USERNAME:}"
+    password: "${ADMIN_PASSWORD:}"
+    nickname: "${ADMIN_NICKNAME:超级管理员}"
+    email: "${ADMIN_EMAIL:}"

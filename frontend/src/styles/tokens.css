@@ -1,0 +1,79 @@
+/* ============================================================
+   AAALife · 拾光集 —— 设计变量
+   暖纸色 + 陶土橘 + 鼠尾草绿，轻盈手账感 / 私密相册气质
+   ============================================================ */
+:root {
+  /* 纸面与墨色 */
+  --paper: #f7f1e7;
+  --paper-deep: #efe5d5;
+  --paper-soft: #fbf7f0;
+  --card: #fffdf9;
+  --card-strong: #ffffff;
+  --ink: #2d251f;
+  --ink-soft: #55473c;
+  --muted: #837568;
+  --muted-light: #a99b8c;
+  --line: rgba(74, 54, 38, 0.11);
+  --line-strong: rgba(74, 54, 38, 0.19);
+
+  /* 主色：陶土橘 */
+  --accent: #c65f3e;
+  --accent-strong: #a94a2e;
+  --accent-deep: #8d3a22;
+  --accent-soft: #f2d3c4;
+  --accent-wash: #fbece4;
+
+  /* 辅助色 */
+  --rose: #d38a84;
+  --rose-wash: #f8e4e0;
+  --sage: #7c9072;
+  --sage-wash: #e9efe2;
+  --gold: #bd9250;
+  --gold-wash: #f7ecd8;
+  --plum: #7f6676;
+  --plum-wash: #f0e6ec;
+  --sea: #6d919b;
+  --sea-wash: #e6eff0;
+
+  --danger: #b64a3c;
+  --danger-strong: #993a2e;
+  --danger-wash: #fae6e2;
+  --success: #5e7f5d;
+  --success-wash: #e9f0e4;
+
+  /* 字体 */
+  --font-sans: 'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --font-display: 'Georgia', 'Times New Roman', 'Songti SC', 'STSong', 'Noto Serif SC', 'SimSun',
+    serif;
+  --font-cn-display: 'STKaiti', 'KaiTi', 'Kaiti SC', 'Songti SC', 'STSong', 'Noto Serif SC',
+    'SimSun', serif;
+  --font-mono: 'SFMono-Regular', 'Cascadia Code', 'Consolas', 'Liberation Mono', monospace;
+
+  /* 圆角 */
+  --radius-xs: 10px;
+  --radius-sm: 14px;
+  --radius-md: 20px;
+  --radius-lg: 26px;
+  --radius-xl: 34px;
+
+  /* 阴影（暖棕色调，避免生硬的黑灰） */
+  --shadow-xs: 0 1px 2px rgba(69, 46, 28, 0.05);
+  --shadow-sm: 0 8px 22px -12px rgba(81, 54, 32, 0.22), 0 1px 3px rgba(81, 54, 32, 0.04);
+  --shadow-md: 0 22px 52px -26px rgba(81, 54, 32, 0.34), 0 3px 10px rgba(81, 54, 32, 0.05);
+  --shadow-lg: 0 36px 88px -36px rgba(65, 42, 24, 0.45), 0 6px 18px rgba(65, 42, 24, 0.07);
+
+  /* 布局 */
+  --container: 1180px;
+  --gutter: 24px;
+  --header-height: 72px;
+
+  /* 动效 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --speed: 0.24s;
+
+  /* 层级 */
+  --z-header: 100;
+  --z-toast: 4000;
+}

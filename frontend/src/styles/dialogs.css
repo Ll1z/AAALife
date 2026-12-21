@@ -1,0 +1,93 @@
+/* ============================================================
+   弹窗内部通用排版（编辑资料 / 编辑素材 / 修改密码 / 上传）
+   ============================================================ */
+
+.dialog-heading {
+  padding-right: 36px;
+}
+
+.dialog-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+.dialog-eyebrow::before {
+  content: '';
+  width: 16px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.dialog-title {
+  margin-top: 7px;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+
+.dialog-sub {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line);
+}
+
+.dialog-actions .el-button {
+  min-width: 86px;
+}
+
+.dialog-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.dialog-footnote {
+  margin-top: 12px;
+  color: var(--muted-light);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+@media (max-width: 560px) {
+  .dialog-title {
+    font-size: 21px;
+  }
+
+  .dialog-sub {
+    font-size: 12px;
+  }
+
+  .dialog-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 14px;
+  }
+
+  .dialog-actions .el-button {
+    width: 100%;
+    height: 44px;
+    margin: 0;
+  }
+}
