@@ -101,7 +101,7 @@ frontend/
 
 - 登录：`POST /api/auth/login` → 存内存 `accessToken` / `user` → 跳 `/u/{username}`（或安全 `redirect`）；错误密码 `40110` 在密码字段下展示服务端 message。
 - 注册字段：username、nickname、email、password、确认密码、邮箱验证码；`POST /api/auth/email-code {email, purpose:"REGISTER"}` 后按钮进入 `cooldownSeconds`（默认 60s）倒计时；注册成功自动登录并跳主页。
-- 完整前端校验：用户名 3–20 位小写字母/数字/下划线（含保留词 `me/admin/...` 拦截）、昵称 1–30、邮箱格式、密码 8–32、验证码 6 位数字、确认密码一致；`novalidate` 关闭原生校验气泡，统一走 Element Plus 校验，**`data.fieldErrors` 会定位到对应字段**（`40900`→username、`40901`→email、`40010`→emailCode、`40012`→oldPassword、`40110`→password 等）。
+- 完整前端校验：用户名 3–20 位字母/数字/下划线（保留输入大小写；登录/唯一性不区分大小写；含保留词 `me/admin/...` 忽略大小写拦截）、昵称 1–30、邮箱格式、密码 8–32、验证码 6 位数字、确认密码一致；`novalidate` 关闭原生校验气泡，统一走 Element Plus 校验，**`data.fieldErrors` 会定位到对应字段**（`40900`→username、`40901`→email、`40010`→emailCode、`40012`→oldPassword、`40110`→password 等）。
 - 验证码 429：按 `data.retryAfterSeconds` 继续倒计时并展示「验证码请求过于频繁」；改邮箱后解除旧邮箱本地倒计时。
 - 忘记密码：`purpose=RESET_PASSWORD`；中性提示（不暴露邮箱是否注册）；`POST /api/auth/password/reset` 成功后清本地登录态并回登录页。
 - 可选：顶部用户菜单「修改密码」弹窗 `POST /api/auth/password/change`（旧密码错误 `40012` 定位字段；成功后清态跳登录；新密码不能与旧密码相同）。

@@ -36,7 +36,7 @@ SET NAMES utf8mb4;
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `user` (
   `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '用户ID（主键）',
-  `username`          VARCHAR(20)  NOT NULL COMMENT '登录用户名：3-20位字母/数字/下划线，唯一，注册后不可修改',
+  `username`          VARCHAR(20)  NOT NULL COMMENT '登录用户名：3-20位字母/数字/下划线；保留注册时的字母大小写，唯一（列 utf8mb4_0900_ai_ci → 大小写不敏感：Alice 与 alice 视为同一用户名），注册后不可修改',
   `password_hash`     VARCHAR(100) NOT NULL COMMENT 'BCrypt 密码哈希（禁止存明文）',
   `nickname`          VARCHAR(30)  NOT NULL COMMENT '昵称',
   `email`             VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '邮箱：普通用户注册时必填且唯一；管理员可为空。使用 utf8mb4_bin 精确比较（重音/大小写敏感），应用层统一 NFKC + 小写后存储；禁止用等价重音邮箱命中他人账号',

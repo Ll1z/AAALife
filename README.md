@@ -75,8 +75,8 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 
 | 测试 | 结果 |
 |---|---|
-| 独立 API 验收（`scripts/api_smoke_test.py`） | **289 / 289 通过** |
-| 独立浏览器 E2E（`scripts/e2e_browser_phase1.py`，Playwright） | **87 / 87 通过**，无未捕获 JS 异常，24 张现场截图 |
+| 独立 API 验收（`scripts/api_smoke_test.py`） | **293 / 293 通过** |
+| 独立浏览器 E2E（`scripts/e2e_browser_phase1.py`，Playwright） | **89 / 89 通过**，无未捕获 JS 异常，24 张现场截图 |
 | 独立安全整改回归（`scripts/security_regression_test.py`） | **39 / 39 通过** |
 | 后端自测（整改后 `smoke-test.mjs` 等） | 477 + 94 + 16 + 29 + 7 全部通过 |
 | 独立安全审查 | 1 HIGH + 2 MEDIUM 已修复并回归；7 LOW 记录为已知限制 |
@@ -85,7 +85,7 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 
 ## 已实现范围（第 1 期）
 
-- **账号与鉴权**：邮箱验证码注册（必填邮箱、注册也验证）、登录（用户名）、退出、修改密码、邮箱验证码重置密码；JWT Access 30 分钟 + Refresh 7 天（HttpOnly Cookie、轮换、退出/改密/重置撤销）；`token_version` 让旧 Access 立即失效；登录态持久化与 401 自动刷新；个人资料（昵称/简介/头像）。
+- **账号与鉴权**：用户名支持大小写字母（**保留注册时的大小写**；登录/查重/主页路径匹配不区分大小写，`Alice` 与 `alice` 视为同一用户名）；邮箱验证码注册（必填邮箱、注册也验证）、登录、退出、修改密码、邮箱验证码重置密码；JWT Access 30 分钟 + Refresh 7 天（HttpOnly Cookie、轮换、退出/改密/重置撤销）；`token_version` 让旧 Access 立即失效；登录态持久化与 401 自动刷新；个人资料（昵称/简介/头像）。
 - **多媒体资源**：图片 `jpg/jpeg/png/gif/webp` ≤50MiB；视频 `mp4/webm`（默认 2GiB，可配）；批量选择最多 20 个、逐条选可见范围、并发 2；在线图片预览、视频网页播放（Range 206）、下载原文件；按类型筛选、上传时间排序、分页；标题/描述/可见范围编辑；删除（二次确认）。
 - **三档权限**：`PUBLIC` / `FRIENDS` / `PRIVATE` 绑定单条素材；`MediaPermissionService` 统一判定列表/详情/stream/download/PATCH/DELETE；游客 401 / 登录越权 403 / 非本人管理 40302；下载与预览均鉴权、不暴露静态直链；`FRIENDS` 读 `friend_relation`，解除好友立即失效。
 - **管理员（仅基础）**：环境变量初始化唯一管理员（`admin_slot` DB 唯一约束）；管理员不能从普通登录入口进入（40310）；普通用户不可提权；管理员只读旁路仅在权限工具类预留，**后台接口与页面在第 3 期**。

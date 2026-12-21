@@ -178,7 +178,7 @@ backend/
 ### 7.4 用户 / 资料 / 主页
 - **邮箱（H-01）**：`EmailNormalizer` 统一 `NFKC → strip → lowercase(Locale.ROOT)`；`user.email` 与 `email_verification_code.email` 列为 `utf8mb4_bin`，按字节精确比较。注册查重/验证码、RESET 查找/影子码/冷却、管理员初始化（`AdminInitializer`）全部同一规范；等价重音（á→a、ä→a、ß→ss）、重音域名变体不会命中他人账号，也不会共享冷却/尝试次数；大小写与全角兼容字符归一为同一地址。
 - `PATCH /api/users/me`：仅 `nickname`/`bio`；至少一项非 null（否则 40001 `fieldErrors.request`）；nickname trim 后 1–30 码点；bio ≤500 码点；`email/role/username/password` 等未知字段被忽略（Jackson 关闭 FAIL_ON_UNKNOWN_PROPERTIES）。
-- 用户名（注册自动转小写）、登录（忽略大小写）、公开主页用户名（忽略大小写）。
+- 用户名**保留注册时的大小写**；登录 / 查重 / 公开主页按 `utf8mb4_0900_ai_ci` 大小写不敏感匹配（`Alice` 与 `alice` 是同一用户名）。
 - `UserPublicVO` 不含 email/role/avatar 存储路径；管理员用户名在公开主页/列表/头像均 40401；`isSelf`/`isFriend` 按当前登录者计算。
 - 码点长度按 Unicode 码点计数（与 MySQL VARCHAR 字符语义一致）。
 
@@ -208,7 +208,7 @@ backend/
 - 429 响应额外带 `Retry-After` 头；CORS 非白名单 Origin 由 Spring CorsFilter 返回 403。
 - 上传 `title` 会 trim 后保存；`nickname` 会 trim 后保存；`bio`/`description` 按原样保存（仅校验码点上限）。标题为空白的判定按未填处理。
 - 扩展名大小写不敏感且统一为小写存储；下载原文件名保留原大小写（如 `secret.JPG`）。
-- 用户名注册时转小写存储；登录/公开主页按小写/大小写不敏感查询。邮箱先 `NFKC + strip + lowercase` 规范化，再在 `utf8mb4_bin` 列上精确比较（大小写/全角兼容变体归一；重音不折叠、ß 不折叠为 ss）；邮箱唯一性/冷却/验证码均按此精确语义。
+- 用户名保留注册时的大小写；登录/公开主页/查重按 `utf8mb4_0900_ai_ci` 大小写不敏感匹配（不改变存储与展示的大小写）。邮箱先 `NFKC + strip + lowercase` 规范化，再在 `utf8mb4_bin` 列上精确比较（大小写/全角兼容变体归一；重音不折叠、ß 不折叠为 ss）；邮箱唯一性/冷却/验证码均按此精确语义。
 - 保留词：`me/admin/administrator/root/system/null/undefined` + `ADMIN_USERNAME`（不区分大小写）→ 40001 `fieldErrors.username`。
 - 发送 REGISTER 验证码前先判断邮箱是否已注册（含管理员邮箱）→ 40901；再判冷却 → 429。注册先查重（40900/40901）再验码。
 - 与文档无功能偏离；docs/01 存储路径表述已由 lead 修订为与 docs/02 一致（`{UPLOAD_DIR}/{userId}/{uuid}.{ext}`）。`docs/01` 提到“管理员邮箱可用于找回密码”，`docs/02` 规定管理员邮箱不参与重置码；第 1 期按 docs/02 实现（管理员不发 RESET 码、不走重置）。
@@ -235,7 +235,7 @@ backend/
 | 历史验证（整改前） | `mvn spring-boot:run`（8081）、仓库根 jar（8084）、隔离副本脚本闭环（8085）、`build.ps1` | 之前均已通过；本轮未重复，临时实例已停 |
 
 主冒烟覆盖（均为真实 HTTP + MySQL + 日志取码 + 磁盘检查）：
-- 注册/发码（冷却 429、错误码、注册成功、重复 40900/40901、保留词、字段校验、大小写归一、role 注入忽略、Set-Cookie 属性、JWT 载荷与 TTL）；
+- 注册/发码（冷却 429、错误码、注册成功、重复 40900/40901、保留词、字段校验、邮箱大小写归一、用户名保留大小写、role 注入忽略、Set-Cookie 属性、JWT 载荷与 TTL）；
 - 登录（错误 40110、管理员 40310、过期 40101/无效 40102/Refresh 冒充 40102）、刷新轮换（旧 Refresh 重放 40103、清除 Cookie、Access 冒充 Refresh）、退出幂等；
 - 资料 PATCH、头像上传/更换/旧文件清理/头像流、公开主页字段与 isSelf/isFriend（好友关系用 SQL 写入 `friend_relation` 双向行模拟第 2 期）；
 - 上传图片（PNG/JPEG/GIF/WebP）、视频（MP4/WebM）、默认标题、中文原名、魔数/MIME/扩展名不一致 41500、缺字段/空文件/多文件 40001、2MiB 图片被接受（证明 multipart 层允许超过容器默认 1MB）、50MiB+1 → 41300 且不落盘；

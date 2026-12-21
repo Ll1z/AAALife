@@ -23,7 +23,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -158,7 +157,9 @@ public class UserService {
 
     /** 公开主页/列表/头像共用：按用户名查 role=USER；不存在或为管理员 → 40401。 */
     public User getPublicUserOrThrow(String rawUsername) {
-        String username = rawUsername == null ? "" : rawUsername.trim().toLowerCase(Locale.ROOT);
+        // username 列为 utf8mb4_0900_ai_ci：公开主页/头像/列表按大小写不敏感查找，
+        // 查询结果使用数据库保存的注册时大小写（不改变展示）。
+        String username = rawUsername == null ? "" : rawUsername.trim();
         if (username.isEmpty()) {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }

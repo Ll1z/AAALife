@@ -183,13 +183,13 @@ watch(
 
 /* ------------------------------ 输入处理 ------------------------------ */
 
-function onLoginUsernameInput(value: string): void {
-  loginForm.username = value.toLowerCase()
+function onLoginUsernameInput(_value: string): void {
+  // 保留用户输入的大写/小写字母；登录匹配由后端大小写不敏感处理
   clearLoginField('username')
 }
 
-function onRegisterUsernameInput(value: string): void {
-  registerForm.username = value.toLowerCase()
+function onRegisterUsernameInput(_value: string): void {
+  // 保留注册时的字母大小写（登录/查重仍大小写不敏感）
   clearRegisterField('username')
 }
 

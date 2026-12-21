@@ -1,6 +1,6 @@
 /** 与接口文档保持一致的前端校验规则（仅用于体验，后端仍会独立校验）。 */
 
-export const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/
+export const USERNAME_REGEX = /^[A-Za-z0-9_]{3,20}$/
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 export const EMAIL_CODE_REGEX = /^\d{6}$/
 
@@ -30,16 +30,16 @@ export function charLength(value: string): number {
   return Array.from(value).length
 }
 
-/** 用户名统一小写（注册/登录输入都适用） */
+/** 用户名仅去除首尾空白、保留注册/登录时输入的字母大小写（唯一性与登录匹配不区分大小写，由后端列排序规则保证） */
 export function normalizeUsername(value: string): string {
-  return (value || '').trim().toLowerCase()
+  return (value || '').trim()
 }
 
 export function validateUsername(value: string): string {
   const normalized = normalizeUsername(value)
   if (!normalized) return '请输入用户名'
-  if (!USERNAME_REGEX.test(normalized)) return '用户名需为 3–20 位小写字母、数字或下划线'
-  if (RESERVED_USERNAMES.includes(normalized)) return '该用户名为系统保留，请更换一个'
+  if (!USERNAME_REGEX.test(normalized)) return '用户名需为 3–20 位字母、数字或下划线'
+  if (RESERVED_USERNAMES.includes(normalized.toLowerCase())) return '该用户名为系统保留，请更换一个'
   return ''
 }
 

@@ -11,6 +11,10 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface UserMapper extends BaseMapper<User> {
 
+    /**
+     * 按用户名查用户。username 列使用 utf8mb4_0900_ai_ci：比较大小写不敏感，
+     * 因此 Alice / alice 命中同一用户，返回实体保留数据库保存的注册时大小写。
+     */
     default User selectByUsername(String username) {
         return selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
     }

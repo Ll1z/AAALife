@@ -314,7 +314,8 @@ def run_suite(br, state):
     owner_page.wait_for_url(re.compile(r"/u/" + re.escape(owner_user)), timeout=20000)
     expect(owner_page.locator("#profile-display-name")).to_contain_text("小满", timeout=15000)
     expect(owner_page.locator(".hero-bio")).to_be_visible(timeout=15000)
-    check(owner_page.url.endswith(f"/u/{owner_user}"), "注册成功后自动跳转到本人主页", owner_page.url)
+    check(owner_page.url.endswith(f"/u/{owner_user}"), "注册成功后自动跳转到本人主页（大小写保留）", owner_page.url)
+    check(owner_page.locator(".hero-handle").inner_text().strip() == f"@{owner_user}", "主页 @username 保留注册时的大小写", owner_page.locator(".hero-handle").inner_text())
     check(owner_page.get_by_role("button", name="上传作品", exact=True).is_visible(), "本人主页显示「上传作品」按钮")
     check(owner_page.locator(".media-card").count() == 0, "新用户主页为空态")
     shot(owner_page, "ind03-own-home-empty.png")
@@ -459,8 +460,9 @@ def run_suite(br, state):
     guest_ctx = br.new_context(viewport={"width": 1440, "height": 960}, locale="zh-CN")
     guest_page = guest_ctx.new_page()
     attach_error_collectors(guest_page, "guest")
-    guest_page.goto(f"{WEB}/u/{owner_user}", wait_until="domcontentloaded")
+    guest_page.goto(f"{WEB}/u/{owner_user.lower()}", wait_until="domcontentloaded")
     expect(guest_page.locator("#profile-display-name")).to_contain_text("小满的拾光", timeout=15000)
+    check(guest_page.locator(".hero-handle").inner_text().strip() == f"@{owner_user}", "游客用小写主页路径也能访问并显示注册时大小写", guest_page.locator(".hero-handle").inner_text())
     expect(guest_page.locator("article.media-card")).to_have_count(2, timeout=15000)
     guest_titles = titles_of(guest_page)
     check(set(guest_titles) == {"海边日落", "山间短片"}, "游客主页只显示 2 件 PUBLIC 素材", str(guest_titles))
@@ -692,12 +694,12 @@ def run_suite(br, state):
     owner_page.goto(WEB + "/login", wait_until="domcontentloaded")
     panel = owner_page.locator("#auth-panel-login")
     expect(panel).to_be_visible(timeout=15000)
-    panel.locator('input[name="username"]').fill(owner_user)
+    panel.locator('input[name="username"]').fill(owner_user.lower())
     panel.locator('input[name="password"]').fill(password)
     panel.get_by_role("button", name=re.compile("进入我的拾光集")).click()
     owner_page.wait_for_url(re.compile(r"/u/" + re.escape(owner_user)), timeout=20000)
     expect(owner_page.locator("article.media-card")).to_have_count(3, timeout=15000)
-    check(True, "退出后可用原账号重新登录，本人列表恢复 3 件")
+    check(True, "退出后用不同大小写用户名登录成功，跳回保留原大小写的主页，列表恢复 3 件")
 
     owner_page.set_viewport_size({"width": 390, "height": 844})
     owner_page.wait_for_timeout(600)
@@ -743,7 +745,7 @@ def main():
     run = str(int(time.time()))[-7:]
     state = {
         "run": run,
-        "owner_user": f"e2e{run}o",
+        "owner_user": f"E2e{run}O",   # 混合大小写：验证注册保留大小写 + 登录/路径大小写不敏感
         "owner_email": f"e2e{run}.o@example.test",
         "friend_user": f"e2e{run}f",
         "friend_email": f"e2e{run}.f@example.test",

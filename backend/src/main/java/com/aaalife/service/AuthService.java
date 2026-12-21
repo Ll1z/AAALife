@@ -134,7 +134,9 @@ public class AuthService {
      */
     @Transactional
     public AuthSession register(RegisterRequest request) {
-        String username = request.getUsername().toLowerCase(Locale.ROOT);
+        // 保留注册时的字母大小写（仅去首尾空白）；唯一性与登录匹配由 username 列
+        // utf8mb4_0900_ai_ci 的大小写不敏感排序规则保证，因此 Alice 与 alice 视为同一用户名。
+        String username = request.getUsername().trim();
         String email = normalizeEmail(request.getEmail());
         String nickname = request.getNickname().strip();
 
@@ -192,7 +194,8 @@ public class AuthService {
     // ------------------------------------------------------------------ 登录
 
     public AuthSession login(LoginRequest request) {
-        String username = request.getUsername().trim().toLowerCase(Locale.ROOT);
+        // 登录查询不改变输入大小写；username 列为 utf8mb4_0900_ai_ci，按大小写不敏感匹配。
+        String username = request.getUsername().trim();
         User user = userMapper.selectByUsername(username);
         if (user == null) {
             passwordService.matches(request.getPassword(), dummyPasswordHash);
@@ -358,7 +361,8 @@ public class AuthService {
                 userAssembler.toPrivateVO(user));
     }
 
-    private boolean isReservedUsername(String lowerUsername) {
+    private boolean isReservedUsername(String username) {
+        String lowerUsername = username.toLowerCase(Locale.ROOT);
         if (RESERVED_USERNAMES.contains(lowerUsername)) {
             return true;
         }

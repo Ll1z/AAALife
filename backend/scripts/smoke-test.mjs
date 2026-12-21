@@ -443,21 +443,21 @@ async function main() {
   check('429 带 Retry-After 头', Number(r.headers.get('retry-after')) >= 1, String(r.headers.get('retry-after')));
   const aliceCode = await waitForCode(aliceEmail, 'REGISTER', offset);
   check('SMTP_ENABLED=false 时验证码打印到后端日志（AAALIFE_EMAIL_CODE）', /^\d{6}$/.test(aliceCode || ''), String(aliceCode));
-  r = await api('POST', '/api/auth/register', { json: { username: 'Smoke_Alice', nickname: '  爱丽丝  ', email: 'Smoke_Alice@Example.Test', password: 'Smoke@Pass123', emailCode: wrongCode(aliceCode) } });
+  r = await api('POST', '/api/auth/register', { json: { username: 'smoke_alice', nickname: '  爱丽丝  ', email: 'Smoke_Alice@Example.Test', password: 'Smoke@Pass123', emailCode: wrongCode(aliceCode) } });
   checkError('错误验证码注册 → 400 / 40010', r, 400, 40010);
   const aliceJar = new CookieJar();
   r = await api('POST', '/api/auth/register', {
-    json: { username: 'Smoke_Alice', nickname: '  爱丽丝  ', email: 'Smoke_Alice@Example.Test', password: 'Smoke@Pass123', emailCode: aliceCode, role: 'ADMIN', username2: 'x' },
+    json: { username: 'smoke_alice', nickname: '  爱丽丝  ', email: 'Smoke_Alice@Example.Test', password: 'Smoke@Pass123', emailCode: aliceCode, role: 'ADMIN', username2: 'x' },
     jar: aliceJar,
   });
-  check('注册成功 200（用户名/邮箱转小写、昵称去空白；忽略多余 role 字段）', r.status === 200 && r.data?.code === 0, brief(r));
+  check('注册成功 200（邮箱转小写、用户名保留大小写、昵称去空白；忽略多余 role 字段）', r.status === 200 && r.data?.code === 0, brief(r));
   check('注册响应 tokenType=Bearer、expiresIn=1800、accessToken 为 JWT',
     r.data?.data?.tokenType === 'Bearer' && r.data?.data?.expiresIn === ACCESS_TTL && r.data?.data?.accessToken?.split('.').length === 3, JSON.stringify({ tokenType: r.data?.data?.tokenType, expiresIn: r.data?.data?.expiresIn }));
   check('注册响应不返回 Refresh Token 明文', !JSON.stringify(r.data?.data || {}).includes('refreshToken') && !JSON.stringify(r.data?.data || {}).includes(aliceJar.get('refresh_token')), 'response contains no refresh token');
   assertCookie(r, 'access_token', '/api', ACCESS_TTL, '注册');
   assertCookie(r, 'refresh_token', '/api/auth', REFRESH_TTL, '注册');
   const alice = { id: r.data?.data?.user?.id, username: 'smoke_alice', email: aliceEmail, password: 'Smoke@Pass123', jar: aliceJar, raw: r.data?.data };
-  check('注册返回 UserPrivateVO（username/email 小写、nickname 去空白、role USER、avatarUrl null）',
+  check('注册返回 UserPrivateVO（username 保留注册大小写、email 小写、nickname 去空白、role USER、avatarUrl null）',
     alice.raw?.user?.username === 'smoke_alice' && alice.raw?.user?.email === aliceEmail
     && alice.raw?.user?.nickname === '爱丽丝' && alice.raw?.user?.role === 'USER' && alice.raw?.user?.avatarUrl === null
     && alice.raw?.user?.homepagePath === '/u/smoke_alice' && typeof alice.id === 'number',
@@ -517,7 +517,7 @@ async function main() {
     return { id: reg.data?.data?.user?.id, username, email, password, jar, code };
   }
   section('4. 注册 Bob / Carol / Dave（含重复邮箱/管理员邮箱）');
-  const bob = await registerUser({ rawUsername: 'Smoke_Bob', username: 'smoke_bob', nickname: '鲍勃', email: 'smoke_bob@example.test', password: 'Smoke@Pass123' });
+  const bob = await registerUser({ rawUsername: 'smoke_bob', username: 'smoke_bob', nickname: '鲍勃', email: 'smoke_bob@example.test', password: 'Smoke@Pass123' });
   const carol = await registerUser({ rawUsername: 'smoke_carol', username: 'smoke_carol', nickname: '卡罗尔', email: 'smoke_carol@example.test', password: 'Smoke@Pass123' });
   check('三个测试用户 id 互不相同', new Set([alice.id, bob.id, carol.id]).size === 3, `${alice.id},${bob.id},${carol.id}`);
   check('数据库 role 均为 USER（注册传入 role=ADMIN 不生效）', mysql(`SELECT COUNT(*) FROM user WHERE id IN (${alice.id},${bob.id},${carol.id}) AND role='USER'`) === '3');

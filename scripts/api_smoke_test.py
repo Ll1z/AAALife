@@ -328,6 +328,8 @@ def suite(ctx):
     section("1. 邮箱验证码 / 注册 / 登录 / Token")
     o_user = ctx["owner_username"]
     o_email = ctx["owner_email"]
+    # 混合大小写用户名：验证“注册保留大小写 + 登录/查重/路径大小写不敏感”
+    owner_case = "Qa" + ctx["run"] + "O"
 
     code, data, _ = request_code(guest, o_email, "REGISTER")
     check(isinstance(data, dict) and data.get("expiresInSeconds") == 600, "发码返回 expiresInSeconds=600", str(data))
@@ -366,6 +368,7 @@ def suite(ctx):
     bad_cases = [
         ("用户名过短", {"username": "ab", "nickname": "x", "email": "qa_bad1@example.test", "password": "Smoke@Pass123", "emailCode": "123456"}),
         ("用户名保留词 me", {"username": "me", "nickname": "x", "email": "qa_bad2@example.test", "password": "Smoke@Pass123", "emailCode": "123456"}),
+        ("用户名保留词 Me（大小写不敏感）", {"username": "Me", "nickname": "x", "email": "qa_bad2@example.test", "password": "Smoke@Pass123", "emailCode": "123456"}),
         ("昵称为空", {"username": "qa_validname", "nickname": "   ", "email": "qa_bad3@example.test", "password": "Smoke@Pass123", "emailCode": "123456"}),
         ("密码过短", {"username": "qa_validname", "nickname": "x", "email": "qa_bad4@example.test", "password": "1234567", "emailCode": "123456"}),
         ("邮箱格式错误", {"username": "qa_validname", "nickname": "x", "email": "bad-email", "password": "Smoke@Pass123", "emailCode": "123456"}),
@@ -384,15 +387,16 @@ def suite(ctx):
     resp = owner.post(
         "/api/auth/register",
         json={
-            "username": o_user.upper(),  # 应统一转小写
+            "username": owner_case,  # 混合大小写，应原样保留
             "nickname": "测试主",
             "email": o_email,
             "password": "Smoke@Pass123",
             "emailCode": code,
         },
     )
-    auth = expect(resp, "注册成功（用户名自动转小写）", 200, 0)
-    check(auth["user"]["username"] == o_user, "注册响应 username 已转小写", auth["user"]["username"])
+    auth = expect(resp, "注册成功（用户名保留字母大小写）", 200, 0)
+    check(auth["user"]["username"] == owner_case, "注册响应 username 保留注册大小写", auth["user"]["username"])
+    check(auth["user"]["homepagePath"] == f"/u/{owner_case}", "主页地址保留用户名大小写", auth["user"]["homepagePath"])
     check(auth["user"]["role"] == "USER", "注册用户 role=USER")
     check(auth["user"]["email"] == o_email, "注册返回本人邮箱")
     check("password" not in json.dumps(auth).lower() or "password" not in auth["user"], "注册响应不含密码字段")
@@ -462,11 +466,13 @@ def suite(ctx):
     login_client.token = login_auth["accessToken"]
     login_client.user = login_auth["user"]
     check(login_auth["user"]["id"] == owner_id, "登录返回同一用户")
+    check(login_auth["user"]["username"] == owner_case, "登录响应保留注册大小写", login_auth["user"]["username"])
     me2 = expect(login_client.get("/api/users/me"), "登录会话访问 /api/users/me", 200, 0)
     check(me2["id"] == owner_id, "登录会话用户一致")
 
     # 公开主页资料边界
-    pub = expect(guest.get("/api/users/" + o_user), "游客可访问公开主页资料", 200, 0)
+    pub = expect(guest.get("/api/users/" + o_user), "游客可访问公开主页资料（小写路径）", 200, 0)
+    check(pub["username"] == owner_case and pub["homepagePath"] == f"/u/{owner_case}", "大小写不敏感路径命中混合大小写主页并保留原名", str(pub.get("username")))
     check("email" not in pub, "公开主页不返回 email")
     check(pub["isSelf"] is False and pub["isFriend"] is False, "游客访问主页 isSelf/isFriend=false")
     check("role" not in pub, "公开主页不返回 role")
@@ -597,7 +603,7 @@ def suite(ctx):
         200,
         0,
     )
-    check(me["role"] == "USER" and me["username"] == o_user and me["email"] == o_email, "资料接口拒绝提权/改邮箱/改用户名")
+    check(me["role"] == "USER" and me["username"] == owner_case and me["email"] == o_email, "资料接口拒绝提权/改邮箱/改用户名")
     row = db_query("SELECT role, username, email FROM `user` WHERE id=%s", (owner_id,))[0]
     check(row["role"] == "USER", "数据库 role 仍为 USER（未提权）")
 
@@ -612,7 +618,7 @@ def suite(ctx):
         200,
         0,
     )
-    check(av["avatarUrl"] and av["avatarUrl"].startswith(f"/api/users/{o_user}/avatar?v="), "返回带版本号头像 URL", av["avatarUrl"])
+    check(av["avatarUrl"] and av["avatarUrl"].startswith(f"/api/users/{owner_case}/avatar?v="), "返回带版本号头像 URL（保留用户名大小写）", av["avatarUrl"])
     av_path = av["avatarUrl"]
     r = guest.get(av_path)
     check(r.status_code == 200 and r.headers.get("Content-Type", "").startswith("image/png"), "头像公开可读取且 Content-Type=image/png")

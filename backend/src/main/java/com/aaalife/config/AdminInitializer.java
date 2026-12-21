@@ -16,7 +16,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -34,7 +33,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class AdminInitializer implements ApplicationRunner {
 
-    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-z0-9_]{3,20}$");
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]{3,20}$");
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final String DEFAULT_NICKNAME = "超级管理员";
 
@@ -53,7 +52,8 @@ public class AdminInitializer implements ApplicationRunner {
             return;
         }
 
-        String username = rawUsername.toLowerCase(Locale.ROOT);
+        // 与普通用户名一致：保留 ADMIN_USERNAME 的字母大小写；登录/查重按列排序规则大小写不敏感。
+        String username = rawUsername;
         if (!USERNAME_PATTERN.matcher(username).matches()) {
             log.error("AdminInitializer: ADMIN_USERNAME 不合法（需 3-20 位字母/数字/下划线），跳过管理员初始化");
             return;
