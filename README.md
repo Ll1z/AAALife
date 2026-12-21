@@ -41,11 +41,30 @@ git clone https://gitee.com/li-longzhou/AAALife.git
 ## 快速启动（本机当前环境）
 
 本机已就绪：MySQL 隔离 dev 实例（127.0.0.1:3307，`scripts/dev-mysql.ps1`）、后端 8080、Vite dev 5173。  
-直接打开 **http://localhost:5173** 即可；邮箱验证码在 `SMTP_ENABLED=false` 时打印在后端日志：
+直接打开 **http://localhost:5173** 即可；邮箱验证码在 `SMTP_ENABLED=false` 时打印在后端日志（不会真发邮件）：
 
 ```powershell
 Select-String -Path backend\logs\aaalife-backend.log -Pattern '\[AAALIFE_EMAIL_CODE\]' -Encoding UTF8 | Select-Object -Last 3
+# 或直接看最新验证码：
+powershell -ExecutionPolicy Bypass -File scripts\latest-email-code.ps1 -Email 你的邮箱 -Purpose REGISTER
 ```
+
+### 第一次使用：注册 / 登录 / 验证码
+
+> 本地开发默认 `SMTP_ENABLED=false`：点「获取验证码」**不会真的发邮件**，验证码只写进后端日志；这是正常现象，不是发送失败。
+
+1. 打开 **http://localhost:5173** → 点「注册」Tab（或直接打开 `/login?tab=register`）。
+2. 填写：用户名（3–20 位字母/数字/下划线，保留大小写；`admin`/`me`/`root` 等保留词不可用）、昵称、邮箱、密码、确认密码。
+3. 点一次「获取验证码」，然后运行下面命令查看你邮箱的最新验证码（也可直接看日志里的 `[AAALIFE_EMAIL_CODE]` 行）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\latest-email-code.ps1 -Email 你的邮箱 -Purpose REGISTER
+```
+
+4. 把 6 位验证码填入 → 「注册并进入拾光集」→ 成功自动登录并进入 `/u/{用户名}`。
+5. **登录**：打开 `/login` 的「登录」Tab，输入 **用户名 + 密码**（不是邮箱）→「进入我的拾光集」。用户名大小写不敏感；目前只有内置管理员，管理员不走普通登录（40310，且后台第 3 期才做），请用刚注册的普通用户。
+6. 验证码规则：60 秒内不能重复发；每次重新发送都会让旧码作废；10 分钟内有效；连续错 5 次作废。收不到邮件或提示频繁时，等倒计时结束再点一次，再查看最新日志。
+7. 想真实收邮件：在 `.env` 配 `SMTP_ENABLED=true` 和 `MAIL_*`（QQ 邮箱示例：`MAIL_HOST=smtp.qq.com`、`MAIL_PORT=465`、`MAIL_USERNAME=你的QQ邮箱`、`MAIL_PASSWORD=QQ邮箱SMTP授权码`、`MAIL_FROM=同邮箱`、`MAIL_SSL=true`），然后 `backend\scripts\stop.ps1` → `start.ps1` 重启后端。授权码不是 QQ 登录密码，需在 QQ 邮箱「设置 → 账户」开启 SMTP 服务生成。
 
 从零启动：
 
