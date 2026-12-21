@@ -11,7 +11,7 @@ import BrandMark from './BrandMark.vue'
         <span class="site-footer__dot" aria-hidden="true">·</span>
         <span class="site-footer__line">把日常，收进一册温柔里</span>
       </div>
-      <p class="site-footer__meta">轻量私密相册 &amp; 短视频分享 · 第 1 期</p>
+      <p class="site-footer__meta">轻量私密相册 &amp; 短视频分享 · 第 2 期 · 好友体系</p>
     </div>
   </footer>
 </template>

@@ -1,7 +1,12 @@
 package com.aaalife.service;
 
 import com.aaalife.domain.Media;
+import com.aaalife.domain.FriendApply;
+import com.aaalife.domain.FriendRelation;
 import com.aaalife.domain.User;
+import com.aaalife.dto.friend.FriendApplyVO;
+import com.aaalife.dto.friend.FriendUserBriefVO;
+import com.aaalife.dto.friend.FriendVO;
 import com.aaalife.dto.media.MediaOwnerVO;
 import com.aaalife.dto.media.MediaVO;
 import com.aaalife.dto.user.UserPrivateVO;
@@ -57,6 +62,37 @@ public class UserAssembler {
             return null;
         }
         return new MediaOwnerVO(user.getId(), user.getUsername(), user.getNickname(), avatarUrl(user));
+    }
+
+    /** 好友申请 / 好友列表中的用户摘要（不含 email / role / 存储路径）。 */
+    public FriendUserBriefVO toFriendBriefVO(User user) {
+        if (user == null) {
+            return null;
+        }
+        return new FriendUserBriefVO(user.getId(), user.getUsername(), user.getNickname(), avatarUrl(user));
+    }
+
+    public FriendApplyVO toFriendApplyVO(FriendApply apply, User fromUser, User toUser) {
+        return new FriendApplyVO(
+                apply.getId(),
+                apply.getStatus(),
+                toFriendBriefVO(fromUser),
+                toFriendBriefVO(toUser),
+                apply.getCreatedAt(),
+                apply.getUpdatedAt()
+        );
+    }
+
+    /** FriendVO：id/username/nickname/avatarUrl 取好友用户，bio 空值归一为 ""，becameFriendsAt 取关系行 created_at。 */
+    public FriendVO toFriendVO(FriendRelation relation, User friend) {
+        return new FriendVO(
+                friend.getId(),
+                friend.getUsername(),
+                friend.getNickname(),
+                avatarUrl(friend),
+                friend.getBio() == null ? "" : friend.getBio(),
+                relation.getCreatedAt()
+        );
     }
 
     public MediaVO toMediaVO(Media media, User owner) {

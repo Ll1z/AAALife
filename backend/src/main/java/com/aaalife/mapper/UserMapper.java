@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 @Mapper
@@ -53,4 +54,13 @@ public interface UserMapper extends BaseMapper<User> {
      */
     @Update("UPDATE user SET token_version = token_version + 1 WHERE id = #{userId}")
     int incrementTokenVersion(@Param("userId") Long userId);
+
+    /**
+     * 按主键锁定用户行（第 2 期好友并发控制）：发送好友申请时按 id 升序锁双方用户行，
+     * 串行化 A→B 与 B→A 的并发申请，保证不会同时存在两个方向的 PENDING。
+     * 必须在事务中调用；显式列清单（不取生成列 admin_slot）。
+     */
+    @Select("SELECT id, username, password_hash, nickname, email, email_verified_at, avatar_path, bio, role, "
+            + "token_version, created_at, updated_at FROM user WHERE id = #{id} FOR UPDATE")
+    User selectByIdForUpdate(@Param("id") Long id);
 }

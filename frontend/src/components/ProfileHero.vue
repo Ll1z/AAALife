@@ -3,15 +3,22 @@ import { computed, ref } from 'vue'
 import {
   Calendar,
   Camera,
+  CircleCheck,
+  Clock,
   CopyDocument,
+  Delete,
   EditPen,
   Link,
+  Message,
   Plus,
+  Refresh,
   SwitchButton,
   User,
+  UserFilled,
 } from '@element-plus/icons-vue'
-import type { UserPublicVO } from '@/types/api'
+import type { FriendStatusVO, UserPublicVO } from '@/types/api'
 import { formatDateCN } from '@/utils/format'
+import type { FriendAction } from '@/utils/friends'
 import { useLogout } from '@/composables/useLogout'
 import HeroCover from './HeroCover.vue'
 import UserAvatar from './UserAvatar.vue'
@@ -24,8 +31,23 @@ const props = withDefaults(
     isGuest?: boolean
     avatarUploading?: boolean
     avatarProgress?: number
+    /** 第 2 期好友关系状态（仅登录用户查看他人主页时加载） */
+    friendStatus?: FriendStatusVO | null
+    friendLoading?: boolean
+    friendError?: string
+    friendAction?: FriendAction | null
+    friendBusy?: boolean
   }>(),
-  { isGuest: false, avatarUploading: false, avatarProgress: 0 },
+  {
+    isGuest: false,
+    avatarUploading: false,
+    avatarProgress: 0,
+    friendStatus: null,
+    friendLoading: false,
+    friendError: '',
+    friendAction: null,
+    friendBusy: false,
+  },
 )
 
 const emit = defineEmits<{
@@ -33,6 +55,12 @@ const emit = defineEmits<{
   (event: 'edit-profile'): void
   (event: 'copy-homepage'): void
   (event: 'avatar-file', file: File): void
+  (event: 'friend-send'): void
+  (event: 'friend-cancel'): void
+  (event: 'friend-accept'): void
+  (event: 'friend-reject'): void
+  (event: 'friend-remove'): void
+  (event: 'friend-retry'): void
 }>()
 
 const { logout, loggingOut } = useLogout()
@@ -161,6 +189,104 @@ function handleLogout(): void {
             登录 / 注册
           </RouterLink>
           <span class="hero-guest-note">登录后，把喜欢的日常留在这里</span>
+        </div>
+
+        <!-- 登录用户查看他人主页：好友操作（状态来自 GET /api/friends/status/{profile.id}） -->
+        <div v-else class="hero-actions hero-actions--friend" aria-label="好友操作">
+          <div
+            v-if="friendLoading && !friendStatus"
+            class="friend-state hero-action--wide"
+            role="status"
+          >
+            <span class="mini-spinner" aria-hidden="true"></span>
+            <span>正在读取好友状态…</span>
+          </div>
+
+          <button
+            v-else-if="friendError && !friendStatus"
+            type="button"
+            class="friend-retry hero-action--wide"
+            :disabled="friendLoading"
+            :title="friendError"
+            @click="emit('friend-retry')"
+          >
+            <el-icon><Refresh /></el-icon>
+            好友状态加载失败，重试
+          </button>
+
+          <template v-else-if="friendStatus">
+            <!-- 无关系：加好友 -->
+            <template v-if="friendStatus.status === 'NONE'">
+              <el-button
+                class="hero-btn hero-action--wide friend-add-btn"
+                type="primary"
+                :icon="UserFilled"
+                :loading="friendAction === 'send'"
+                :disabled="friendBusy"
+                @click="emit('friend-send')"
+              >
+                加好友
+              </el-button>
+            </template>
+
+            <!-- 已发出申请：可撤销 -->
+            <template v-else-if="friendStatus.status === 'PENDING_OUTGOING'">
+              <span class="friend-pill hero-action--wide friend-pill--outgoing">
+                <el-icon><Clock /></el-icon>
+                已发送好友申请
+              </span>
+              <el-button
+                class="hero-btn btn-soft hero-action--wide"
+                :loading="friendAction === 'cancel'"
+                :disabled="friendBusy"
+                @click="emit('friend-cancel')"
+              >
+                撤销申请
+              </el-button>
+            </template>
+
+            <!-- 收到对方申请：可直接同意 / 拒绝 -->
+            <template v-else-if="friendStatus.status === 'PENDING_INCOMING'">
+              <span class="friend-pill hero-action--wide friend-pill--incoming">
+                <el-icon><Message /></el-icon>
+                对方已申请加你为好友
+              </span>
+              <el-button
+                class="hero-btn friend-primary"
+                type="primary"
+                :loading="friendAction === 'accept'"
+                :disabled="friendBusy"
+                @click="emit('friend-accept')"
+              >
+                同意申请
+              </el-button>
+              <el-button
+                class="hero-btn btn-soft"
+                :loading="friendAction === 'reject'"
+                :disabled="friendBusy"
+                @click="emit('friend-reject')"
+              >
+                拒绝申请
+              </el-button>
+            </template>
+
+            <!-- 已是好友：好友 chip 由 profile.isFriend 控制，这里提供删除好友 -->
+            <template v-else-if="friendStatus.status === 'FRIEND'">
+              <span class="friend-pill hero-action--wide friend-pill--friend">
+                <el-icon><CircleCheck /></el-icon>
+                已是好友
+              </span>
+              <el-button
+                class="hero-btn btn-soft hero-action--wide friend-remove-btn"
+                :icon="Delete"
+                :loading="friendAction === 'remove'"
+                :disabled="friendBusy"
+                @click="emit('friend-remove')"
+              >
+                删除好友
+              </el-button>
+            </template>
+          </template>
         </div>
       </div>
 
@@ -468,6 +594,116 @@ function handleLogout(): void {
   letter-spacing: 0.02em;
 }
 
+/* ---------------- 好友关系操作区（第 2 期） ---------------- */
+
+.hero-actions--friend {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.friend-state,
+.friend-retry,
+.friend-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.friend-state {
+  color: var(--muted);
+  background: rgba(255, 253, 249, 0.72);
+  border-color: var(--line);
+  font-weight: 500;
+  min-width: 164px;
+}
+
+.friend-state .mini-spinner {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+  border-color: rgba(198, 95, 62, 0.25);
+  border-top-color: var(--accent);
+}
+
+.friend-retry {
+  cursor: pointer;
+  color: var(--accent-strong);
+  background: var(--accent-wash);
+  border-color: rgba(198, 95, 62, 0.22);
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s var(--ease-out),
+    border-color 0.2s ease;
+}
+
+.friend-retry .el-icon {
+  font-size: 14px;
+}
+
+.friend-retry:hover:not(:disabled) {
+  background: #f9e0d4;
+  border-color: rgba(198, 95, 62, 0.4);
+  transform: translateY(-1px);
+}
+
+.friend-retry:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.friend-pill {
+  cursor: default;
+  user-select: none;
+}
+
+.friend-pill .el-icon {
+  font-size: 14px;
+}
+
+.friend-pill--outgoing {
+  background: var(--gold-wash);
+  color: #8a6225;
+  border-color: rgba(189, 146, 80, 0.26);
+}
+
+.friend-pill--incoming {
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+  border-color: rgba(198, 95, 62, 0.2);
+}
+
+.friend-pill--friend {
+  background: var(--sage-wash);
+  color: #4f6d4d;
+  border-color: rgba(94, 125, 93, 0.22);
+}
+
+.friend-add-btn {
+  min-width: 122px;
+}
+
+.friend-primary {
+  min-width: 102px;
+}
+
+.el-button.hero-btn.friend-remove-btn {
+  --el-button-text-color: var(--danger);
+  --el-button-hover-text-color: var(--danger-strong);
+  --el-button-hover-bg-color: #fffaf8;
+  --el-button-hover-border-color: rgba(182, 74, 60, 0.38);
+}
+
 .hero-bio {
   max-width: 720px;
   margin-top: 20px;
@@ -526,6 +762,11 @@ function handleLogout(): void {
   }
 
   .hero-actions--guest {
+    max-width: none;
+    justify-content: flex-start;
+  }
+
+  .hero-actions--friend {
     max-width: none;
     justify-content: flex-start;
   }
@@ -628,6 +869,20 @@ function handleLogout(): void {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .friend-state,
+  .friend-retry {
+    height: 42px;
+  }
+
+  .friend-pill {
+    height: 38px;
+    font-size: 12px;
+  }
+
+  .friend-state {
+    min-width: 0;
   }
 
   .hero-actions .hero-btn {

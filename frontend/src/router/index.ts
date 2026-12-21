@@ -10,6 +10,8 @@ declare module 'vue-router' {
     title?: string
     /** 是否显示全站玻璃导航与页脚（登录/重置页使用独立的 AuthShell） */
     chrome?: boolean
+    /** 需要普通用户登录；游客访问时跳转登录页并携带 redirect 回跳地址（第 2 期 /friends） */
+    requiresAuth?: boolean
   }
 }
 
@@ -31,6 +33,12 @@ const routes: RouteRecordRaw[] = [
     name: 'reset-password',
     component: () => import('@/views/ResetPasswordView.vue'),
     meta: { title: '找回密码', chrome: false },
+  },
+  {
+    path: '/friends',
+    name: 'friends',
+    component: () => import('@/views/FriendsView.vue'),
+    meta: { title: '好友管理', requiresAuth: true },
   },
   {
     path: '/u/:username',
@@ -74,6 +82,11 @@ router.beforeEach(async (to) => {
   // 已有登录态访问 /login：直接回自己主页（若带安全 redirect 则回目标页）
   if (to.name === 'login' && me) {
     return resolveSafeRedirect(to.query.redirect) ?? { name: 'profile', params: { username: me.username } }
+  }
+
+  // 需要登录的页面（/friends）：游客去登录页，登录成功后按 redirect 回跳（含 ?tab=requests 等 query）
+  if (to.meta.requiresAuth && !me) {
+    return { name: 'login', query: { redirect: to.fullPath } }
   }
 
   // /u/:username 公开；/reset-password 公开；404 页面公开

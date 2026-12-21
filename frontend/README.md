@@ -1,10 +1,12 @@
-# AAALife · 拾光集 — 第 1 期前端
+# AAALife · 拾光集 — 前端（第 1 期 + 第 2 期好友体系）
 
 > **开源仓库说明**：本仓库不包含 `.npmrc` 的本机缓存配置（原 `cache=F:/AAALife-dev/npm-cache` 已随 `.npmrc` 一起 gitignore）；克隆后 `npm install` 使用默认缓存即可，本机可用 `npm_config_cache` 环境变量覆盖。下文出现的 F 盘路径均为本机实测环境示例。
 
 「轻量私密相册 & 短视频分享」Web 应用前端。Vue 3 + Vite + TypeScript + Vue Router（history）+ Pinia + Axios + Element Plus + @element-plus/icons-vue。
 
 视觉主题为原创的暖纸色 / 陶土橘 / 鼠尾草绿「手账 · 拾光集」：玻璃感胶囊导航、按用户名取色的原创 SVG 风景封面、拍立得拼贴登录画报、拍立得式素材卡片与深色影院感预览舞台。未使用任何外部图片、字体 CDN 或第三方 UI 模板。
+
+第 2 期在既有主页、素材与鉴权之上新增「好友体系」：`/friends` 好友管理页（我的好友 / 好友申请）、主页好友关系操作（加好友 / 同意 / 拒绝 / 撤销 / 删除好友）与登录用户顶部「好友」入口；好友关系决定 FRIENDS 素材是否可见，全部可见性与权限仍以后端为准。
 
 ---
 
@@ -44,33 +46,35 @@ frontend/
    ├─ main.ts                # 挂载、Element Plus 中文包、注入 HTTP 鉴权桥、启动 refresh
    ├─ App.vue                # 氛围背景、启动引导、顶部导航/页脚、路由过渡、全局修改密码弹窗
    ├─ env.d.ts
-   ├─ types/api.ts           # 严格按 docs/02 契约声明的 VO / Payload / PageResult 等
+   ├─ types/api.ts           # 严格按 docs/02（第 1 期）与 docs/10（第 2 期好友）契约声明的 VO / Payload 等
    ├─ api/
    │  ├─ http.ts             # Axios 实例、ApiError、错误归一化、401 单飞刷新 + 重试、AuthBridge
    │  ├─ auth.ts             # email-code / register / login / refresh(裸 axios) / logout / reset / change
    │  ├─ users.ts            # 资料、头像、主页、主页素材列表
-   │  └─ media.ts            # upload-rules、upload、PATCH、DELETE、详情
+   │  ├─ media.ts            # upload-rules、upload、PATCH、DELETE、详情
+   │  └─ friends.ts          # 第 2 期：好友列表/申请/关系状态、发送/同意/拒绝/撤销/删除好友
    ├─ stores/
    │  ├─ index.ts            # 共享 Pinia 实例
    │  └─ auth.ts             # accessToken 仅内存、user、initialized、单飞 refreshSession、initialize、login/register/logout/changePassword
    ├─ router/
-   │  ├─ index.ts            # history 路由、root 重定向、已登录访问 /login 重定向、标题、滚动策略
+   │  ├─ index.ts            # history 路由（含 /friends requiresAuth + 登录 redirect 回跳）、root 重定向、标题、滚动策略
    │  └─ redirect.ts         # 仅允许站内相对路径的安全 redirect（防开放重定向）
    ├─ composables/           # 验证码 60s 倒计时、退出登录、修改密码弹窗单例
-   ├─ utils/                 # 时间/大小格式化、校验规则、可见范围常量、剪贴板、下载、头像校验、字段错误映射
+   ├─ utils/                 # 时间/大小格式化、校验规则、可见范围常量、剪贴板、下载、头像校验、字段错误映射、好友确认框/动作类型
    ├─ styles/                # tokens 设计变量、base 基础与响应式栅格、element 主题覆盖、auth 表单、dialogs 弹窗排版
    ├─ views/
    │  ├─ LoginView.vue       # 登录 / 注册双 Tab（与 ?tab=register 同步；发送验证码倒计时；字段错误）
    │  ├─ ResetPasswordView.vue # 忘记密码（RESET_PASSWORD 验证码；中性提示；成功回登录）
-   │  ├─ ProfileView.vue     # 统一主页：本人 / 他人 / 游客；筛选、排序、分页、编辑、删除、预览
+   │  ├─ ProfileView.vue     # 统一主页：本人 / 他人 / 游客；筛选、排序、分页、编辑、删除、预览；第 2 期好友状态与操作
+   │  ├─ FriendsView.vue     # 第 2 期好友管理：我的好友 / 好友申请（?tab=requests）；骨架/空/错态、响应式
    │  ├─ NotFoundView.vue    # 404 页面
    │  └─ RootView.vue        # / 守卫重定向时的过渡
    └─ components/
-      ├─ SiteHeader.vue      # 玻璃胶囊导航；游客登录/注册；用户菜单（我的主页/修改密码/退出）
+      ├─ SiteHeader.vue      # 玻璃胶囊导航；游客登录/注册；登录用户「好友」导航；用户菜单（我的主页/好友管理/修改密码/退出）
       ├─ SiteFooter.vue
       ├─ BrandMark.vue / BootSplash.vue
       ├─ AuthShell.vue       # 登录/重置页共用画报布局（拍立得拼贴、响应式收起）
-      ├─ ProfileHero.vue     # 主页头部：封面、头像上传、资料、复制主页、退出、游客 CTA
+      ├─ ProfileHero.vue     # 主页头部：封面、头像上传、资料、复制主页、退出、游客 CTA；第 2 期好友操作区（4 状态）
       ├─ HeroCover.vue       # 原创 SVG 风景封面（5 套配色按用户名稳定取色）
       ├─ UserAvatar.vue      # 头像 + 加载失败文字头像回退
       ├─ MediaCard.vue       # 素材卡片：lazy 图片 / 视频首帧与悬停静音预览、三档快捷改权限、编辑/删除/下载
@@ -95,6 +99,7 @@ frontend/
 | `/login` | 登录 / 注册双 Tab，`?tab=register` 可直接打开注册；已登录进入则直接跳自己主页（或安全 `redirect`） |
 | `/reset-password` | 忘记密码：邮箱 + 验证码 + 新密码 + 确认；成功提示并回 `/login` |
 | `/u/:username` | 统一主页；`isSelf` + 登录态决定本人 / 他人 / 游客 UI |
+| `/friends` | 第 2 期好友管理页（需登录）：游客被守卫送往 `/login?redirect=/friends`（保留 `?tab=requests` 等 query），登录后安全回跳；「我的好友 / 好友申请」与 URL 同步 |
 | 未匹配 | 原创 404 页：回到首页（/登录页）、返回上一页 |
 
 ### 登录 / 注册 / 重置密码
@@ -116,6 +121,21 @@ frontend/
 - 每条素材：预览、下载（`downloadUrl` 原生 `<a download>`，同源 Cookie）、本人快速改可见范围（三档下拉，`PATCH` 携带完整 `title/description/visibility`）、编辑弹窗（标题/描述/可见范围，空标题前端拦截）、删除（`ElMessageBox` 二次确认，取消无请求；`DELETE` 后刷新/回退页码）。
 - 本人列表不做任何 visibility 二次过滤；游客/非好友看到的集合完全以后端返回为准（E2E 已对照后端 API 验证：本人 12 件 / 游客与他人 9 件）。
 - 状态：首屏骨架屏、列表切换骨架、空态（本人无作品 / 筛选无结果 / 他人或游客无公开作品）、40401 404 插画空态、网络错误重试态、列表局部错误态、文档标题随昵称变化。
+
+### 好友体系（第 2 期）
+
+- **路由与入口**：`/friends`（`name: 'friends'`，`meta.requiresAuth`）；游客访问 → `/login?redirect=/friends`（`?tab=requests` 等 query 一并保留），登录成功后安全回跳并保持 Tab。登录用户顶部新增「好友」导航、用户菜单新增「好友管理」；游客不显示。移动端（390/360）顶部仍保留紧凑「好友」入口，不溢出。
+- **好友管理页**：标题区说明好友与「仅好友」素材的可见性；「我的好友 / 好友申请」Tab 同步 URL `?tab=requests`，支持直达、刷新保持、浏览器前进后退与左右方向键；Tab 计数与头部概况统计随操作刷新；**不提供搜索/分组**，空态明确提示“打开对方主页，点「加好友」发送申请（无需搜索）”。
+- **我的好友**：`GET /api/friends`；卡片展示头像、昵称、@username（保留注册大小写）、简介、成为好友时间、查看主页（`/u/{username}`）与删除好友；桌面双列、≤760 单列。删除好友使用 `ElMessageBox` 二次确认，文案明确提示“双方将看不到对方的仅好友可见素材”；取消不发请求，确认后 `DELETE /api/friends/{userId}`，以服务端结果重拉好友与申请（计数）并更新空态；操作期间全页动作按钮 busy/loading 防重复。
+- **好友申请**：`GET /api/friends/requests` 的 `incoming` / `outgoing` 分区展示；收到申请可「同意」/「拒绝」，发出申请可「撤销申请」；动作前校验 `pendingRequestId`，成功后 Toast、本地移除并静默刷新两个列表（`GET /api/friends` + `GET /api/friends/requests`），以服务端最终状态为准；无申请时为空态。全部按钮在动作期间 disabled，当前按钮 loading。409（申请已处理/已撤销/已是好友等）、403、404 等失败展示服务端 `message` 并自动重拉两列表。
+- **主页好友操作**（仅登录用户查看他人主页；本人/游客不显示，游客保留登录 / 注册 CTA）：资料加载成功后请求 `GET /api/friends/status/{profile.id}`，严格按返回状态渲染：
+  - `NONE`：「加好友」（`POST /api/friends/requests {toUserId}`）
+  - `PENDING_OUTGOING`：「已发送好友申请」+「撤销申请」（`POST /api/friends/requests/{pendingRequestId}/cancel`）
+  - `PENDING_INCOMING`：「对方已申请加你为好友」+「同意申请」/「拒绝申请」（`POST .../accept|reject`）
+  - `FRIEND`：`profile.isFriend` 的「好友」chip +「已是好友」+「删除好友」（二次确认后 `DELETE /api/friends/{userId}`）
+  - 每次成功、失败（含 409 冲突、403、404、网络错误）后都会重新拉取 `profile`（好友 chip / isFriend）、`friend status` 与素材列表：同意后 FRIENDS 素材立即出现，删除好友后立即消失；当前页超界沿用 `loadMedia` 的自动回退。前端不做可见性/权限推断或乐观穿透，全部以服务端返回为准；按钮 busy 保持到刷新结束。
+  - 好友状态加载失败时显示「好友状态加载失败，重试」（不阻断主页）；游客访问公开主页不请求好友接口。
+- **状态 / 可访问性**：好友页/申请区均有骨架、空态、错误重试；Tab 使用 `role=tablist/tab/tabpanel` + `aria-selected/aria-controls`；`aria-live` 播报加载/数量；删除确认文案、操作 Toast 均中文；全部内容 `{{ }}` 插值，无 `v-html`。已在 1440、820、390、360 宽度验证无横向溢出。
 
 ### 批量上传弹窗（本人）
 
@@ -140,8 +160,9 @@ frontend/
 - 应用启动 `POST /api/auth/refresh`（裸 axios，不经拦截器）恢复登录态；失败静默当游客；路由守卫等待 `initialized`，避免 UI 闪烁。
 - Axios：`baseURL=/api`、默认 20s timeout、上传 `timeout: 0`、同源 `withCredentials`；请求自动带 `Authorization: Bearer <token>`（认证公开端点不加），并跳过 `/auth/login|register|refresh|email-code|password/reset|logout` 的 401 自动刷新。
 - 401 处理：单飞 refresh（store 内共享 Promise；并发 401 只发一次 `/auth/refresh`）→ 成功换新 token 重试原请求一次；失败清空内存登录态：
-  - **公开 GET**（主页、主页素材列表、素材详情、upload-rules）：去掉 Authorization 以游客身份重试一次，继续浏览并提示「已切换为游客浏览」；
+  - **公开 GET**（主页、主页素材列表、素材详情、upload-rules，以及第 2 期公开主页附带的 `GET /friends/status/{id}`）：去掉 Authorization 以游客身份重试一次，继续浏览并提示「已切换为游客浏览」；
   - **受保护操作**（PATCH/DELETE/POST、`/users/me` 等）：提示「登录状态已过期，请重新登录」并 `router.replace({name:'login', query:{redirect: current.fullPath}})`；登录成功后按安全 `redirect` 回跳。
+- 第 2 期好友接口的边界：`/friends` 页面数据（`GET /friends`、`GET /friends/requests`）与全部 POST/DELETE 好友动作属于受保护请求，refresh 失败时跳登录；`GET /friends/status/{id}` 是公开主页的附加信息，列入 `isGuestSafeRequest`（security-review L2-04）。长驻登录用户在公开主页遇到 refresh 失败时：该请求去掉 Authorization 游客重试（随后 401 由 ProfileView 静默忽略），主页资料与公开素材按游客重载，URL 留在 `/u/...`，不跳登录；游客访问公开主页不会发起任何 `/api/friends/**` 请求。
 - `redirect` 仅接受站内相对路径（拒绝 `//`、反斜杠、控制字符、`/login`、`/reset-password`、`/`）。
 - 退出：`POST /api/auth/logout` 后必清本地态（网络异常也会清）；已在公开主页则留在原页并重载游客视图。登录/注册/刷新响应均写回 store。
 - 全局 `ApiError` 归一化：网络/超时错误有中文兜底，优先展示服务端 message；`fieldErrors`、`retryAfterSeconds` 均保留；`42900`、`40001/40010/40012/40110/40310/40900/40901/40401/40402/40302/413/415` 均有针对性处理。
@@ -157,13 +178,15 @@ frontend/
 
 ## 4. 与契约的对照与特别说明
 
-- 接口字段严格按 [`docs/02-接口文档-第1期.md`](../docs/02-接口文档-第1期.md)：`ApiResponse{code,message,data}`、`AuthResult{accessToken,tokenType,expiresIn,user}`、`UserPrivateVO/UserPublicVO`、`MediaVO`、`PageResult`、`UploadRules` 等；无自造字段（仅前端本地状态字段不入接口）。
+- 接口字段严格按 [`docs/02-接口文档-第1期.md`](../docs/02-接口文档-第1期.md) 与 [`docs/10-第2期-好友体系.md`](../docs/10-第2期-好友体系.md)：`ApiResponse{code,message,data}`、`AuthResult{accessToken,tokenType,expiresIn,user}`、`UserPrivateVO/UserPublicVO`、`MediaVO`、`PageResult`、`UploadRules` 等；第 2 期 `FriendVO`、`FriendApplyVO{fromUser,toUser,...}`、`FriendUserBriefVO`、`FriendStatusVO{status,pendingRequestId,becameFriendsAt}`、`GET /friends`→`{items,total}`、`GET /friends/requests`→`{incoming,outgoing}`；无自造字段（仅前端本地状态字段不入接口）。
 - 列表接口不传非法枚举；`type/sort/page/size` 与契约一致（`size=12`）；所有请求由 `/api` 开头，经 Vite 代理同源。
 - `PATCH /api/media/{id}` 在编辑弹窗与快速改可见范围时始终发送完整三字段。
 - 上传：文件表单顺序 `file → visibility → title → description`；标题空白时不传，让后端按原文件名兜底；描述为空串也显式传；不并发超过 2。
 - 下载与预览流：不拼 token、不走 fetch/Blob；直接使用后端 `streamUrl/downloadUrl`，依赖同源 HttpOnly `access_token` Cookie。
 - 主页地址复制使用 `location.origin + homepagePath`（`homepagePath` 缺失时回退 `/u/{username}`）。
-- 未实现（按契约不属于第 1 期 / 任务未要求）：评论、点赞、收藏、私信、好友申请与好友列表、搜索、管理员后台；也未做前端伪权限矩阵（只按 `isSelf`/登录态显示控件，全部数据由后端过滤/鉴权）。
+- 第 2 期删除好友路径参数是**对方 userId**（`DELETE /api/friends/{userId}`），不是申请 id / 关系 id；同意/拒绝/撤销均为 `POST /friends/requests/{id}/accept|reject|cancel`；发送申请 `POST /friends/requests {toUserId}`；链接与展示统一使用接口返回的 username（保留大小写）、路径 `/u/{username}` 由后端大小写不敏感匹配。
+- 不把 409/403/404 当普通前端校验：服务端 `message` 原样展示后重拉 `profile + friend status + 素材列表` 或两个申请列表，状态机以服务端结果为准；`pendingRequestId` 缺失时不盲发动作，提示「好友申请状态已变化，正在刷新…」并重拉状态。
+- 未实现（按契约不属于第 1 期 / 第 2 期任务范围）：评论、点赞、收藏、私信、好友搜索/分组/拉黑、管理员后台；好友体系只实现 docs/10 的好友列表、申请收发/处理/撤销、关系状态与主页操作；也未做前端伪权限矩阵（只按 `isSelf`/登录态/`status` 显示控件，全部数据由后端过滤/鉴权）。
 - 头像大小限制（50 MiB、5 种图片格式）来自接口文档固定规则（不包含在 `upload-rules` 中），前端 `utils/avatar.ts` 硬编码预校验，最终以后端为准。
 
 ---
@@ -172,8 +195,8 @@ frontend/
 
 构建：
 
-- `npm run type-check`（`vue-tsc --noEmit`）通过。
-- `npm run build`（`vue-tsc --noEmit && vite build`）通过；产物 `frontend/dist`（19 个文件，约 1.71 MB；主 `element` chunk 933 kB / gzip 302 kB，`vendor` 177 kB / gzip 67 kB，其余按路由懒加载）。
+- `npm run type-check`（`vue-tsc --noEmit`）通过（第 2 期最终改动后再次通过）。
+- `npm run build`（`vue-tsc --noEmit && vite build`）通过；第 2 期最终产物 `frontend/dist`（22 个文件，约 1.76 MB；主 `element` chunk 934 kB / gzip 302 kB，`vendor` 177 kB / gzip 67 kB；`FriendsView` 懒加载 JS 18.25 kB + CSS 16.95 kB，`ProfileView` 懒加载 JS 79.31 kB + CSS 54.65 kB）；新增 `/friends` 路由为独立懒加载 chunk。
 
 真实后端联调（后端 `http://127.0.0.1:8080`、MySQL 3307；SMTP 关闭，验证码从 `backend/logs/aaalife-backend.log` 的 `[AAALIFE_EMAIL_CODE]` 行读取）：
 
@@ -186,8 +209,13 @@ frontend/
   - `part5b-account-rest.mjs`：旧密码失效 → 新密码登录 → 修改密码（空校验 / 40012 字段错误 / 成功清态跳登录 / 改密后旧密码失效 / 新密码登录）→ 上传规则错误态重试 → 主页/列表网络错误重试 → 40401 与路由 404 —— **通过**
   - `qa-visual.mjs`：登录/注册标题排版、必填星号、编辑弹窗唯一勾选、确认框宽度 420px、预览贴边圆角、上传底栏对齐 —— **通过**
   - `qa-extra.mjs`：hero「退出登录」→ 公开主页游客（9 件）→ 刷新仍游客；URL query 直达/刷新保持；`?page=99` 自动回退 —— **通过**
-  - `qa-refresh-fail.mjs`：公开 GET 遇 401 + refresh 失败 → 清态 → 游客降级重试（8 张公开图片、无 Authorization）；受保护 PATCH 遇 401 + refresh 失败 → 跳 `/login?redirect=/u/...` → 登录后回跳并恢复本人视图 —— **通过**
+- `qa-refresh-fail.mjs`：公开 GET 遇 401 + refresh 失败 → 清态 → 游客降级重试（8 张公开图片、无 Authorization）；受保护 PATCH 遇 401 + refresh 失败 → 跳 `/login?redirect=/u/...` → 登录后回跳并恢复本人视图 —— **通过**
 - 截图（61 张精选；另有 `shots/_pre-fix` 10 张修复前对照、`shots/_debug` 2 张过程失败截图）与脚本位于 `F:\AAALife-dev\tmp\fe-e2e\shots`、`F:\AAALife-dev\tmp\fe-e2e`；完整结果与截图索引见 `F:\AAALife-dev\tmp\fe-e2e\REPORT.md`。
+- **第 2 期补充验证（2026-12-21，真实后端 + 真实浏览器）**：
+  - `F:\AAALife-dev\tmp\fe-e2e\p2-e2e.mjs`（配合 `p2-setup.mjs`，临时文件）：16 段端到端 —— 游客守卫与登录回跳、空态/骨架/错误重试、主页加好友→`PENDING_OUTGOING`、`/friends` 收到→同意（busy 防重）、好友列表与 FRIENDS 素材可见性（PUBLIC+FRIENDS，不含 PRIVATE）、主页删除（取消无请求 / 确认后 FRIENDS 立即消失）、好友页删除、主页与列表撤销、拒绝、主页 incoming 同意、40912/40913 冲突自动刷新、40321、401 单飞 refresh 自动恢复、390/360/820 响应式、最终好友/申请清空 —— **全部通过**；截图 32 张在 `F:\AAALife-dev\tmp\fe-e2e\shots-phase2`，详见 `F:\AAALife-dev\tmp\fe-e2e\REPORT-phase2.md`。
+  - `F:\AAALife-dev\tmp\fe-e2e\p2-guest-safe-status.mjs`：security-review L2-04 定向回归（长驻公开主页，clearCookies + refresh 401 + `friends/status` 401）→ 提示「已切换为游客浏览」、URL 留在 `/u/B`、游客 CTA、仅 PUBLIC 素材；`friends/status` 先带 Authorization 401、后无 Authorization 重试 —— **通过**；截图 `p2-29-guest-fallback-status-401.png`。
+  - 仓库独立脚本 `scripts/e2e_friends_phase2.py`（lead 维护）：**45/45 通过**，报告 `test-results/e2e-friends-report.json`，截图 `test-results/e2e-friends-shots/`（19 张）；无未捕获页面 JS 异常；console 中 401/409 为启动 refresh 与冲突注入的预期响应。
+  - 第 1 期回归 `scripts/e2e_browser_phase1.py`：**89/89 通过**（配合 lead 将“好友标识”断言限定到 `.friend-chip`，避免与第 2 期顶部「好友」导航误匹配）；报告 `test-results/e2e-browser-report.json`。
 - 说明：E2E 在本机真实后端 + 真实浏览器完成，但依赖本机账号/状态文件，未纳入 `frontend/` 交付物；`frontend/src` 中不写死任何测试账号/密码。
 
 ---
@@ -202,3 +230,4 @@ frontend/
 6. **包体积**：Element Plus 全量引入 + 图标按需引入；`element` chunk gzip 约 302 kB。第 1 期优先稳定与功能完整，后续可改为 `unplugin-vue-components` 按需引入减小体积。
 7. 浏览器兼容目标为现代浏览器（`es2020`；Chrome/Edge/Safari/Firefox 近两年版本），未支持 IE。
 8. 自动测试覆盖了正常流程、错误注入（409/429/401/刷新失败/网络中断/404）与移动端视口；未做真实屏幕阅读器审计与跨浏览器矩阵测试（仅 Chromium）。
+9. **第 2 期好友体系范围**：不提供好友搜索、分组、备注、私信、拉黑或管理员管理；好友入口只能通过对方主页（`/u/:username`）或已有好友/申请卡片进入；移动端 360–390、平板 820 与桌面 1440 已验证，未做超宽屏/折叠屏专项。好友动作后的可见性刷新以服务端重新请求为准，网络差时以 Toast 与重试入口反馈。

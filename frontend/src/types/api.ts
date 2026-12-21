@@ -1,5 +1,5 @@
 /**
- * 第 1 期接口契约类型（严格对应 docs/02-接口文档-第1期.md）。
+ * 第 1 / 2 期接口契约类型（严格对应 docs/02-接口文档-第1期.md 与 docs/10-第2期-好友体系.md）。
  * 仅声明前端实际使用的字段，避免臆造后端未提供的字段。
  */
 
@@ -149,4 +149,70 @@ export interface ProfileMediaQuery {
   sort: MediaSort
   page: number
   size: number
+}
+
+/* ============================================================
+   第 2 期 · 好友体系（docs/10-第2期-好友体系.md §2）
+   ============================================================ */
+
+/** 当前登录用户与目标用户的关系状态 */
+export type FriendStatus = 'NONE' | 'PENDING_OUTGOING' | 'PENDING_INCOMING' | 'FRIEND'
+
+/** 好友申请状态（列表接口只返回 PENDING；历史状态仅用于类型完整） */
+export type FriendApplyStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED'
+
+/** 好友申请中的用户摘要 */
+export interface FriendUserBriefVO {
+  id: number
+  username: string
+  nickname: string
+  avatarUrl: string | null
+}
+
+/** 好友申请（GET /api/friends/requests 的 incoming / outgoing 项） */
+export interface FriendApplyVO {
+  id: number
+  status: FriendApplyStatus | string
+  fromUser: FriendUserBriefVO
+  toUser: FriendUserBriefVO
+  createdAt: string
+  updatedAt: string
+}
+
+/** 好友列表项（GET /api/friends） */
+export interface FriendVO {
+  id: number
+  username: string
+  nickname: string
+  avatarUrl: string | null
+  bio: string
+  becameFriendsAt: string
+}
+
+export interface FriendsResult {
+  items: FriendVO[]
+  total: number
+}
+
+export interface FriendRequestsResult {
+  incoming: FriendApplyVO[]
+  outgoing: FriendApplyVO[]
+}
+
+/** 与某用户的关系状态（GET /api/friends/status/{userId}） */
+export interface FriendStatusVO {
+  status: FriendStatus
+  /** 仅 PENDING_OUTGOING / PENDING_INCOMING 时非空，用于撤销 / 同意 / 拒绝 */
+  pendingRequestId: number | null
+  /** 仅 FRIEND 时非空 */
+  becameFriendsAt: string | null
+}
+
+export interface SendFriendRequestPayload {
+  toUserId: number
+}
+
+/** DELETE /api/friends/{userId} 成功响应 */
+export interface RemoveFriendResult {
+  friendId: number
 }

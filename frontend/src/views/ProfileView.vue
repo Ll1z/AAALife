@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Picture, Plus, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import type {
+  FriendStatusVO,
   MediaSort,
   MediaTypeFilter,
   MediaVO,
@@ -12,6 +13,14 @@ import type {
   Visibility,
 } from '@/types/api'
 import { deleteMedia, updateMedia } from '@/api/media'
+import {
+  acceptFriendRequest,
+  cancelFriendRequest,
+  getFriendStatus,
+  rejectFriendRequest,
+  removeFriend,
+  sendFriendRequest,
+} from '@/api/friends'
 import { getUserMedia, getUserProfile, uploadMyAvatar } from '@/api/users'
 import { toApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -19,6 +28,7 @@ import { validateAvatarFile } from '@/utils/avatar'
 import { copyText } from '@/utils/clipboard'
 import { triggerDownload } from '@/utils/download'
 import { toAbsoluteUrl } from '@/utils/format'
+import { confirmRemoveFriend, type FriendAction } from '@/utils/friends'
 import {
   MEDIA_FILTER_OPTIONS,
   MEDIA_SORT_OPTIONS,
@@ -75,6 +85,15 @@ let listSeq = 0
 /** 正在改可见范围 / 删除的素材 id（避免重复操作） */
 const busyIds = reactive(new Set<number>())
 
+/* ------------------------------ 好友关系（第 2 期，仅登录用户查看他人主页） ------------------------------ */
+
+const friendStatus = ref<FriendStatusVO | null>(null)
+const friendLoading = ref(false)
+const friendError = ref('')
+const friendAction = ref<FriendAction | null>(null)
+const friendBusy = computed(() => friendAction.value !== null)
+let friendSeq = 0
+
 /* ------------------------------ 弹窗状态 ------------------------------ */
 
 const uploadVisible = ref(false)
@@ -121,7 +140,7 @@ function describeProfileError(error: unknown): ProfileErrorState {
   return { kind: 'unknown', message: apiError.message || '主页加载失败，请稍后重试' }
 }
 
-async function loadProfile(): Promise<void> {
+async function loadProfile(options: { syncFriend?: boolean } = {}): Promise<void> {
   const seq = ++profileSeq
   const target = username.value
   profileLoading.value = true
@@ -131,10 +150,13 @@ async function loadProfile(): Promise<void> {
     if (seq !== profileSeq || target !== username.value) return
     profile.value = data
     document.title = `${data.nickname || data.username} 的拾光主页 · AAALife`
+    // 资料就绪后再决定是否加载好友状态（仅登录用户查看他人主页；本人 / 游客不请求）
+    if (options.syncFriend !== false) syncFriendStatusForProfile(data)
   } catch (error) {
     if (seq !== profileSeq || target !== username.value) return
     profile.value = null
     profileError.value = describeProfileError(error)
+    resetFriendState()
     document.title =
       profileError.value.kind === 'not-found'
         ? '主页不存在 · AAALife 拾光集'
@@ -199,6 +221,159 @@ async function loadMedia(): Promise<void> {
 function retryAll(): void {
   void loadProfile()
   void loadMedia()
+}
+
+/* ------------------------------ 好友关系加载 / 主页好友操作（第 2 期） ------------------------------ */
+
+function isFriendStatusEligible(userId: number): boolean {
+  return auth.isAuthenticated && Boolean(auth.user) && auth.user?.id !== userId
+}
+
+function resetFriendState(): void {
+  friendSeq += 1
+  friendStatus.value = null
+  friendLoading.value = false
+  friendError.value = ''
+  friendAction.value = null
+}
+
+/** profile 加载成功后同步好友状态；本人 / 游客会重置状态，不发起请求 */
+function syncFriendStatusForProfile(data: UserPublicVO): void {
+  if (isFriendStatusEligible(data.id)) {
+    void loadFriendStatus(data.id)
+  } else {
+    resetFriendState()
+  }
+}
+
+async function loadFriendStatus(userId?: number): Promise<void> {
+  const targetId = userId ?? profile.value?.id
+  if (!targetId || !isFriendStatusEligible(targetId)) {
+    resetFriendState()
+    return
+  }
+  const seq = ++friendSeq
+  friendLoading.value = true
+  friendError.value = ''
+  try {
+    const data = await getFriendStatus(targetId)
+    if (seq !== friendSeq) return
+    // 请求期间若已切换主页 / 退出登录，则丢弃结果
+    if (!profile.value || profile.value.id !== targetId) return
+    friendStatus.value = data
+  } catch (error) {
+    if (seq !== friendSeq) return
+    const apiError = toApiError(error)
+    if (apiError.status === 401) {
+      // 401 已由 Axios 拦截器统一处理（单飞 refresh 后重试，或清态跳登录）
+      return
+    }
+    friendStatus.value = null
+    friendError.value = apiError.message || '好友状态加载失败，请稍后重试'
+  } finally {
+    if (seq === friendSeq) friendLoading.value = false
+  }
+}
+
+/**
+ * 好友关系变化后以服务端为准重新拉取：profile（好友 chip / isFriend）+ friend status + 素材列表。
+ * 同意后 FRIENDS 素材出现、删除好友后 FRIENDS 素材立即消失，均由重新请求的列表结果决定；
+ * 当前页因素材减少而超界时，loadMedia 会按既有逻辑自动回退到有效页码。
+ */
+async function refreshFriendContext(): Promise<void> {
+  const current = profile.value
+  if (!current) return
+  const targetId = current.id
+  await Promise.all([
+    loadProfile({ syncFriend: false }),
+    isFriendStatusEligible(targetId) ? loadFriendStatus(targetId) : Promise.resolve(),
+    loadMedia(),
+  ])
+}
+
+function currentPendingRequestId(): number | null {
+  const id = friendStatus.value?.pendingRequestId
+  return typeof id === 'number' && id > 0 ? id : null
+}
+
+async function runFriendAction(
+  action: FriendAction,
+  operation: () => Promise<unknown>,
+  successMessage: string,
+): Promise<void> {
+  if (friendAction.value || !profile.value) return
+  friendAction.value = action
+  try {
+    await operation()
+    ElMessage.success(successMessage)
+    // 成功后以服务端结果刷新状态 / 资料 / 素材；按钮 loading 保持到刷新结束
+    await refreshFriendContext()
+  } catch (error) {
+    const apiError = toApiError(error)
+    if (apiError.status === 401) {
+      // 401 已由 Axios 拦截器统一提示并跳转登录，这里不再重复报错
+      return
+    }
+    ElMessage.error(apiError.message || '好友操作失败，请稍后重试')
+    // 409 冲突（对方已处理 / 关系已变化）、403、404、网络错误：重新拉取状态、资料与列表
+    await refreshFriendContext()
+  } finally {
+    friendAction.value = null
+  }
+}
+
+function handleFriendSend(): void {
+  const current = profile.value
+  if (!current || friendAction.value || !isFriendStatusEligible(current.id)) return
+  void runFriendAction('send', () => sendFriendRequest(current.id), '好友申请已发送')
+}
+
+function handleFriendCancel(): void {
+  if (friendAction.value) return
+  const requestId = currentPendingRequestId()
+  if (requestId === null) {
+    ElMessage.info('好友申请状态已变化，正在刷新…')
+    void loadFriendStatus()
+    return
+  }
+  void runFriendAction('cancel', () => cancelFriendRequest(requestId), '已撤销好友申请')
+}
+
+function handleFriendAccept(): void {
+  if (friendAction.value) return
+  const requestId = currentPendingRequestId()
+  if (requestId === null) {
+    ElMessage.info('好友申请状态已变化，正在刷新…')
+    void loadFriendStatus()
+    return
+  }
+  void runFriendAction('accept', () => acceptFriendRequest(requestId), '已同意好友申请，你们已成为好友')
+}
+
+function handleFriendReject(): void {
+  if (friendAction.value) return
+  const requestId = currentPendingRequestId()
+  if (requestId === null) {
+    ElMessage.info('好友申请状态已变化，正在刷新…')
+    void loadFriendStatus()
+    return
+  }
+  void runFriendAction('reject', () => rejectFriendRequest(requestId), '已拒绝好友申请')
+}
+
+async function handleFriendRemove(): Promise<void> {
+  const current = profile.value
+  if (!current || friendAction.value) return
+  const confirmed = await confirmRemoveFriend(current.nickname || current.username)
+  if (!confirmed) return
+  if (friendAction.value) return
+  // 删除成功后 refreshFriendContext 会重拉 profile（去掉好友 chip）与列表（仅好友素材立即消失）
+  await runFriendAction('remove', () => removeFriend(current.id), '已删除好友')
+}
+
+function handleFriendRetry(): void {
+  if (friendLoading.value) return
+  void loadFriendStatus(profile.value?.id)
 }
 
 /* ------------------------------ 筛选 / 排序 / 分页（同步到 URL query） ------------------------------ */
@@ -273,6 +448,8 @@ watch(
 )
 
 function reloadForViewerChange(): void {
+  // 登录态变化后旧的好友状态 / 在途动作一律作废，等新身份下的 profile 加载完成再决定是否重新请求
+  resetFriendState()
   void loadProfile()
   // 回到第一页并清理 URL 中的 page 参数（保留当前筛选/排序）
   activePage.value = 1
@@ -541,6 +718,8 @@ onBeforeUnmount(() => {
   // 使仍在途中的请求失效，避免卸载后改写 document.title 或状态
   profileSeq += 1
   listSeq += 1
+  friendSeq += 1
+  friendAction.value = null
   previewId.value = null
 })
 </script>
@@ -602,10 +781,21 @@ onBeforeUnmount(() => {
             :is-guest="isGuest"
             :avatar-uploading="avatarUploading"
             :avatar-progress="avatarProgress"
+            :friend-status="friendStatus"
+            :friend-loading="friendLoading"
+            :friend-error="friendError"
+            :friend-action="friendAction"
+            :friend-busy="friendBusy"
             @upload="openUpload"
             @edit-profile="openEditProfile"
             @copy-homepage="handleCopyHomepage"
             @avatar-file="handleAvatarFile"
+            @friend-send="handleFriendSend"
+            @friend-cancel="handleFriendCancel"
+            @friend-accept="handleFriendAccept"
+            @friend-reject="handleFriendReject"
+            @friend-remove="handleFriendRemove"
+            @friend-retry="handleFriendRetry"
           />
         </div>
 

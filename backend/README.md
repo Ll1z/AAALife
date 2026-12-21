@@ -1,11 +1,13 @@
-# AAALife 第 1 期后端（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
+# AAALife 后端（第 1 期 + 第 2 期好友体系）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
 
 > **开源仓库说明**：本仓库不包含 `.env` 与 `.mvn/maven.config`（后者是本机把 Maven repo 指向 F 盘 `F:/AAALife-dev/m2repo` 的私有配置，已 gitignore）。克隆后直接 `mvn -q -DskipTests package` 即可使用默认 Maven 仓库；下文出现的 F 盘路径均为本机实测环境示例。
 
 > 范围：邮箱验证码、注册/登录/刷新/退出/改密/重置、个人资料/头像/公开主页、素材上传/详情/stream(Range)/download/PATCH/DELETE、三档可见权限、上传规则。
-> 不包含好友接口（第 2 期）与管理员后台接口（第 3 期）；`friend_relation` 已用于权限判断，管理员 `ADMIN` 旁路已预留。
+> 第 2 期好友接口已合入（`/api/friends/**`）；不包含管理员后台接口（第 3 期）；`friend_relation` 已用于权限判断，管理员 `ADMIN` 旁路已预留。
 >
 > **安全整改（task-4 / 审查 H-01、M-01、M-02）已合入**：邮箱 NFKC+strip+lower 规范化 + `utf8mb4_bin` 精确匹配、RESET 验证码绑定库中 `user.getEmail()`；multipart `resolve-lazily` + 容器硬上限；Access JWT 携带 `token_version`（退出/改密/重置后旧 Access 立即 40102，其他会话可用有效 Refresh 恢复）。详见 §7、§8.1、§9、§10。
+>
+> **第 2 期好友体系（task-5）已合入**：`/api/friends` 全套接口（好友列表/待处理申请/关系状态/发送/同意/拒绝/撤销/删除好友），严格按 `docs/10-第2期-好友体系.md` 的状态机、错误码与并发要求实现；`FRIENDS` 可见性仍由 `MediaPermissionService` 实时读 `friend_relation`（接受后立即可见、删除后立即失效，未改权限函数）。详见 §7.6、§8.2、§9、§10。
 
 ## 1. 技术栈与要求
 
@@ -99,17 +101,19 @@ backend/
 │   │                 MultipartUtils/EmailNormalizer（H-01 统一邮箱规范化）
 │   ├── config/       AppProperties/JacksonConfig/MybatisPlusConfig/CorsConfig/WebConfig/
 │   │                 StorageInitializer/AdminInitializer/StartupReporter
-│   ├── controller/   AuthController/UserController/MediaController/MetaController/ApiErrorController
-│   ├── domain/       User/Media/UserRefreshToken/EmailVerificationCode/FriendRelation + 枚举
-│   ├── dto/          auth / user / media（请求 DTO + VO records）
-│   ├── mapper/       UserMapper/MediaMapper/UserRefreshTokenMapper/EmailVerificationCodeMapper/FriendRelationMapper
+│   ├── controller/   AuthController/UserController/MediaController/MetaController/ApiErrorController/FriendController
+│   ├── domain/       User/Media/UserRefreshToken/EmailVerificationCode/FriendRelation/FriendApply + 枚举
+│   │                 （Role/Visibility/MediaKind/EmailPurpose/FriendApplyStatus）
+│   ├── dto/          auth / user / media / friend（请求 DTO + VO records）
+│   ├── mapper/       UserMapper/MediaMapper/UserRefreshTokenMapper/EmailVerificationCodeMapper/FriendRelationMapper/FriendApplyMapper
 │   ├── security/     JwtService/JwtAuthenticationFilter/AuthInterceptor/AuthCookieService/AuthContext/
 │   │                 PasswordService/TokenHasher/@PublicApi/@UserApi/@AdminApi/LoginUser
 │   ├── permission/   MediaPermissionService（唯一权限判定入口）
-│   └── service/      AuthService/EmailCodeService/MailSenderService/UserService/MediaService/
+│   └── service/      AuthService/EmailCodeService/MailSenderService/UserService/MediaService/FriendService/
 │                     FileValidator/FileStorageService/MediaStreamWriter/UserAssembler
 ├── scripts/
 │   ├── smoke-test.mjs                # 主端到端冒烟（477 项断言；含 M-02 期望）
+│   ├── friend-smoke.mjs              # 第 2 期好友体系端到端冒烟（268 项：状态机/越权/排序/权限/并发）
 │   ├── security-regression.mjs       # 安全整改回归：H-01 + M-02 + M-01 临时目录峰值（94 项）
 │   ├── m01-hard-limit-test.mjs       # 可选：容器硬上限小上限实例回归（16 项）
 │   ├── edge-smoke.mjs                # 可选：小上限/cooldown=1/Secure Cookie/并发 Refresh 实例测试（29 项）
@@ -118,7 +122,7 @@ backend/
 └── logs/                             # 运行日志（.gitignore 已忽略）
 ```
 
-81 个 Java 文件（含 `EmailNormalizer`）、约 18 万字节 Java 源码；另外 `scripts/smoke-test.mjs` 约 100KB、`scripts/security-regression.mjs` 约 40KB。分层：controller → service → mapper；权限只走 `MediaPermissionService`；统一异常与响应。
+95 个 Java 文件（含第 2 期好友体系 14 个新文件）、约 21.9 万字节 Java 源码；另外 `scripts/smoke-test.mjs` 约 100KB、`scripts/security-regression.mjs` 约 37KB、`scripts/friend-smoke.mjs` 约 64KB。分层：controller → service → mapper；权限只走 `MediaPermissionService`；统一异常与响应。
 
 ## 6. 接口清单（均按 docs/02 路径与响应结构）
 
@@ -136,6 +140,12 @@ backend/
 | POST | `/api/media` | 普通用户登录（multipart 单文件） |
 | GET | `/api/media/{id}`、`/{id}/stream`、`/{id}/download` | 公开（可选登录态） |
 | PATCH/DELETE | `/api/media/{id}` | 普通用户登录且仅上传者本人 |
+| GET | `/api/friends` | 普通用户登录（仅当前用户好友；`{items:[FriendVO],total}`，becameFriendsAt 倒序） |
+| GET | `/api/friends/requests` | 普通用户登录（`{incoming,outgoing}`，仅 PENDING，created_at/id 倒序） |
+| GET | `/api/friends/status/{userId}` | 普通用户登录（NONE/PENDING_OUTGOING/PENDING_INCOMING/FRIEND） |
+| POST | `/api/friends/requests` | 普通用户登录（`{toUserId}`；40020/40401/40910/40911/40912） |
+| POST | `/api/friends/requests/{id}/accept` / `reject` / `cancel` | 普通用户登录（仅接收方/发送方；40321/40322/40410/40913） |
+| DELETE | `/api/friends/{userId}` | 普通用户登录（删双向两行；40411；`{friendId}`） |
 
 ## 7. 关键实现说明
 
@@ -189,6 +199,23 @@ backend/
 - CORS：`CorsFilter` 最高优先级（先于 JWT 过滤器，保证 401/403 也带 CORS 头）；允许 `CORS_ALLOWED_ORIGINS`，`allowCredentials=true`；方法 GET/POST/PATCH/DELETE/HEAD/OPTIONS 等；暴露 `Content-Disposition/Content-Range/Content-Length/Accept-Ranges/Retry-After`；非白名单 Origin 由 CorsFilter 拒绝（403，无 ACAO）；Vite 代理同源场景兼容。CORS 预检不校验 Authorization。
 - 管理员/普通用户接口保护：`@PublicApi` 允许游客；其余默认必须登录；`@UserApi` 标注普通用户接口；`@AdminApi` 预留。`JwtAuthenticationFilter`（FilterRegistrationBean，固定排在 CorsFilter 之后）+ `AuthInterceptor` 双重把关。
 
+### 7.6 第 2 期好友体系（docs/10；全部 `@UserApi`，当前用户取自 JWT）
+- **实现文件**：`controller/FriendController`、`service/FriendService`、`mapper/FriendApplyMapper`（+ `FriendRelationMapper` 新方法）、`domain/FriendApply`、`domain/FriendApplyStatus`、`dto/friend/*`（`FriendListVO`、`FriendRequestsVO`、`FriendStatusVO`、`FriendStatus`、`FriendApplyVO`、`FriendUserBriefVO`、`FriendVO`、`FriendDeleteResponse`、`SendFriendRequest`）；`UserAssembler` 新增 `toFriendBriefVO/toFriendApplyVO/toFriendVO`；`UserMapper.selectByIdForUpdate`。
+- **接口**：
+  - `GET /api/friends` → `{items:[FriendVO], total}`；`friend_relation WHERE user_id=当前用户 ORDER BY created_at DESC, id DESC`；批量取 USER；`FriendVO` = id/username/nickname/avatarUrl/bio/becameFriendsAt（bio 空值归一 `""`；**不含 email/role/存储路径**；username 保留注册大小写）。
+  - `GET /api/friends/requests` → `{incoming, outgoing}`；仅 `status='PENDING'`；incoming=`to_user_id=当前`，outgoing=`from_user_id=当前`；均 `ORDER BY created_at DESC, id DESC`；每项 `FriendApplyVO`（id/status/fromUser/toUser/createdAt/updatedAt），摘要带头像 URL、不含 email。
+  - `GET /api/friends/status/{userId}` → `FriendStatusVO{status,pendingRequestId,becameFriendsAt}`：`userId<=0` 或非数字 → 40001；目标不存在/ADMIN → 40401；自身 → NONE（两字段 null）；否则优先级 `FRIEND`(becameFriendsAt=relation.created_at) → `PENDING_OUTGOING`(pendingRequestId) → `PENDING_INCOMING` → `NONE`。
+  - `POST /api/friends/requests` `{toUserId}` → `FriendApplyVO(PENDING)`：校验顺序 `40001`（非空正整数）→ 自己 `40020` → 目标不存在/ADMIN `40401` → 已是好友 `40911` → 已有 outgoing PENDING `40910` → 已有 incoming PENDING `40912` → 插入（from=当前 JWT、to=目标；created_at/updated_at=now）。
+  - `POST /api/friends/requests/{id}/accept`：仅接收方；返回 `FriendApplyVO(ACCEPTED)`。`reject`：仅接收方，返回 `REJECTED`，不建关系。`cancel`：仅发送方，返回 `CANCELLED`，不建关系。三者错误顺序：不存在 `40410` → 非接收方 `40321` / 非发送方 `40322` → 非 PENDING `40913`；条件更新 0 行 → `40913`。
+  - `DELETE /api/friends/{userId}` → `{friendId}`：单条 SQL 原子删除 `(a,b)` 与 `(b,a)` 两行；一行都没删到（非好友/自己/不存在/管理员）→ `40411`；不删 `friend_apply` 历史、不删素材/账号；`userId` 非数字 → 40001。
+- **并发/事务**：
+  - `sendRequest`：`@Transactional`；按 id 升序 `SELECT ... FOR UPDATE` 锁双方 `user` 行（固定顺序避免死锁；串行化 A→B 与 B→A，避免双向 PENDING 并存）→ 按顺序检查 → 插入 `friend_apply`；仍以唯一待处理索引兜底，`DuplicateKeyException` → 40910。
+  - `acceptRequest`：`@Transactional`；`SELECT ... FOR UPDATE` 锁申请行 → 角色/状态校验 → `UPDATE ... WHERE id=? AND status='PENDING'`（0 行 → 40913）→ 同一事务 `INSERT IGNORE` 写 `(from,to)`、`(to,from)` 两行，**created_at 相同**；若关系已存在（历史竞态）幂等不报错。
+  - `rejectRequest`/`cancelRequest`：同样行锁 + 角色/状态校验 + 条件更新；不写 `friend_relation`。
+  - `removeFriend`：`@Transactional`；单条 `DELETE ... WHERE (user_id=a AND friend_id=b) OR (user_id=b AND friend_id=a)` 原子删两行；返回删除行数用于 40411 判定。
+- **权限联动**：`FRIENDS` 可见性不需要新逻辑——`MediaPermissionService` 每次实时 `countRelation` 读 `friend_relation`；同意申请提交后双方立即可见对方 `FRIENDS` 素材（列表/详情/stream/download），删除好友提交后立即失效；`PRIVATE` 对好友始终不可见（40301），`PUBLIC` 不变。`GET /api/users/{username}` 的 `isFriend` 同步由 relation 计算。接受/删除不改素材、不改 `user`、不改 `token_version`（好友操作不影响登录态）。
+- **入参细节**：`SendFriendRequest.toUserId` 用 `JsonNode` 严格校验，仅接受 JSON 整数且 `>0` 且在 long 范围；`"abc"`/`"3"`（字符串）/`3.5`/`true`/对象/`null`/缺字段/缺失请求体/超长整数 → `40001 fieldErrors.toUserId`（不静默强转）。多余字段（`fromUserId`/`role` 等）被忽略，当前用户永远来自 JWT。`GET status` 的 `abc` 由类型转换异常 → `40001`（`fieldErrors.userId`）；`status/0`、`status/-1` → 显式 `40001 fieldErrors.userId`。
+
 ## 8. 补充错误码与契约细节（重要）
 
 **契约错误码表外的补充码**（均 HTTP 语义对应）：
@@ -219,19 +246,39 @@ backend/
 - **M-01 multipart 前置磁盘防护**：`resolve-lazily: true` + `max-file-size=${UPLOAD_HARD_MAX_BYTES:2GB}` / `max-request-size=${UPLOAD_HARD_MAX_REQUEST_BYTES:2064MB}`；匿名 multipart 不再在 401 前落盘，已登录请求/业务 413/硬上限 413 均正常。已实测：匿名 24MiB → 401/40100，临时目录峰值增量 **0B**（两个匿名端点）；已登录普通上传 200；硬上限小实例（4096B/8192B）4097B/5000B → 41300；`50MiB+1` 仍 41300、2MiB 图片仍 200。
 - **M-02 Access Token 版本吊销**：`user.token_version` + Access JWT `tv` claim + 过滤器比对（不一致 40102；无 claim 按 0）；`logout`（仅当当前 Refresh 有效未撤销时，事务内撤销该行 + 原子 +1）、`changePassword`、`resetPassword` 均递增版本（后两者与更新密码、撤销全部 Refresh 同事务）。已实测：退出/改密/重置后旧 Access（含 Cookie、旧格式无 tv）→ 40102；当前退出会话旧 Refresh → 40103；其他会话仍有效 Refresh → 200 得到最新版本 Access 并恢复访问；重复/已撤销 Refresh 的 logout 不再递增版本；旧格式 Access（无 tv）在版本 0 时可用、递增后 40102；改密/重置撤销全部 Refresh。
 
+### 8.2 第 2 期好友错误码（docs/10 §2，文案逐字一致）
+
+| HTTP | code | message | 触发场景 |
+|---|---|---|---|
+| 400 | 40020 | 不能添加自己为好友 | `POST /api/friends/requests` 的 `toUserId` 等于当前用户 |
+| 403 | 40321 | 只能处理发给自己的好友申请 | 非接收方调用 accept / reject |
+| 403 | 40322 | 只能撤销自己发出的好友申请 | 非发送方调用 cancel |
+| 404 | 40410 | 好友申请不存在 | accept/reject/cancel 的 id 不存在 |
+| 404 | 40411 | 你们还不是好友 | `DELETE /api/friends/{userId}` 无好友关系（含自己/不存在/管理员） |
+| 409 | 40910 | 已发送过好友申请，请勿重复发送 | 已存在自己→对方的 PENDING |
+| 409 | 40911 | 你们已经是好友 | 已是好友时再次发送申请 |
+| 409 | 40912 | 对方已向你发送好友申请，请前往「好友申请」处理 | 对方→自己存在 PENDING 时再次发送 |
+| 409 | 40913 | 好友申请已处理或已撤销 | accept/reject/cancel 时 status 非 PENDING |
+
+沿用：40001 参数校验（`fieldErrors`）、40100 未登录、40401 用户不存在/ADMIN、40300 管理员 Token、50000。`FriendApplyVO` 不泄露 email/role/路径；`FriendApplyVO.updatedAt` 在发送与每次状态流转时写入/更新。
+
 ## 9. 自测结果与当前运行状态
 
 运行环境：`JAVA_HOME=C:\Users\L1z\.jdks\openjdk-23`，Maven 本地仓库 `F:/AAALife-dev/m2repo`，MySQL 3307，`.env` 原样使用（未修改）。
 
 | 测试 | 命令 | 结果 |
 |---|---|---|
+| **构建/启动（第 2 期好友）** | lead 停旧 8080（PID 25352）→ `scripts\stop.ps1` → `scripts\build.ps1` → `scripts\start.ps1` | 成功；新 jar **31,692,027B @ 16:27:41**；新 **PID 26028**（16:27:43 启动，端口 8080，日志 `logs/aaalife-backend.log`） |
+| **第 2 期好友 API 独立验收（lead 脚本）** | `python scripts\friend_smoke_test.py`（仓库根 `scripts/`，只读后端；期间 lead 修了脚本自身的“大写邮箱与 H-01 规范化冲突”“binary stream/download 被当 JSON”两处问题） | **231/231 通过**（`logs/friend-lead-run3.log`；报告 `test-results/friend-api-report.json`）；自动清理 3 用户/3 素材/2 头像 |
+| **第 2 期好友端到端（自写）** | `node scripts\friend-smoke.mjs` | **PASS=268, FAIL=0**（`logs/friend-smoke-run3.log`；重复执行 `logs/friend-smoke-run4.log` 同样 268/0、清理干净） |
+| **第 1 期回归（第 2 期后）** | `node scripts\smoke-test.mjs`；`node scripts\security-regression.mjs`；`python scripts\api_smoke_test.py`；`python scripts\security_regression_test.py` | **477/0**（`logs/smoke-phase2-run1.log`）、**94/0**（`logs/security-phase2-run1.log`）、**293/293**（`logs/phase1-api-smoke-run1.log`）、**39/39**（`logs/phase1-security-run1.log`） |
 | 构建（安全整改后） | `JAVA_HOME=...openjdk-23`；`mvn -q -DskipTests package`（`.mvn/maven.config` 固定 repo；等价 `scripts\build.ps1`） | 成功；`target/aaalife-backend.jar`（31.6MB，11:29 构建） |
 | 主端到端冒烟（整改后） | 停服 → 构建 → `scripts\start.ps1` → `node scripts\smoke-test.mjs`（8080） | **PASS=477, FAIL=0**（19 sections；`logs/smoke-risk-run1.log`）；已更新 M-02 期望（退出/改密/重置旧 Access → 40102） |
 | 安全整改回归（H-01/M-01/M-02） | `node scripts\security-regression.mjs`（8080，新 schema） | **PASS=94, FAIL=0**（`logs/security-regression-run2.log`）；详见下方 |
 | M-01 容器硬上限 | 8082 临时实例（`UPLOAD_HARD_MAX_BYTES=4096`、`UPLOAD_HARD_MAX_REQUEST_BYTES=8192`）；`node scripts\m01-hard-limit-test.mjs` | **PASS=16, FAIL=0**（`logs/m01-hard-run.log`） |
 | 边界实例（整改后） | 8082 临时实例（IMAGE=1024、VIDEO=2048、cooldown=1、COOKIE_SECURE=true）；`node scripts\edge-smoke.mjs` | **PASS=29, FAIL=0**（`logs/edge-sec-run.log`）；验证延迟解析下业务 413、重发旧码作废、并发 Refresh 等仍正常 |
 | SMTP 失败（整改后） | 8083 临时实例（SMTP_ENABLED=true 指向 127.0.0.1:1）；`node scripts\smtp-failure-test.mjs` | **PASS=7, FAIL=0**（`logs/smtp-sec-run.log`） |
-| 构建/启动脚本（本轮） | 旧 8080 已由 lead 停；`scripts\start.ps1` 冷启动新包（写 `logs/backend.pid`）→ 健康 200；`AdminInitializer` 新建管理员 `admin`（id=1） | 成功：**PID 30724**、端口 8080、日志 `backend/logs/aaalife-backend.log` |
+| 构建/启动（安全整改轮次，历史） | 旧 8080 已由 lead 停；`scripts\start.ps1` 冷启动新包 → 健康 200 | 成功：PID 30724（历史）；当前 PID 见上表/§10 |
 | 历史验证（整改前） | `mvn spring-boot:run`（8081）、仓库根 jar（8084）、隔离副本脚本闭环（8085）、`build.ps1` | 之前均已通过；本轮未重复，临时实例已停 |
 
 主冒烟覆盖（均为真实 HTTP + MySQL + 日志取码 + 磁盘检查）：
@@ -250,9 +297,18 @@ backend/
 - **M-02**：`token_version` 0→(logout)1→(changePassword)2→(resetPassword)3；旧 Access（Bearer/Cookie/无 tv 旧格式）在版本变化后均 40102；logout 仅撤销当前 Refresh（旧 Refresh 40103），其他会话旧 Access 也 40102，但其有效 Refresh → 200 得到 tv=1 新 Access 恢复；重放已撤销 Refresh 的 logout 不递增版本、不误伤恢复会话；改密/重置后其他会话 Refresh 均 40103，旧密码 40110，新登录 Access tv=2/3 可用；伪造 tv=99 → 40102；旧格式无 tv 的 Access 在版本 0 时按 0 通过；admin token_version 不受影响。
 - **M-01**：匿名 24MiB multipart 到 `/api/users/me/avatar`、`/api/media`：均 HTTP 401/40100，临时目录 `baseline=0B, peak=0B, delta=0B, final=0B`；已登录普通上传 200 并真实落盘/删除；临时目录无残留大文件；硬上限实例：3000B/4096B→200，4097B/5000B→41300，multipart 总长 >8192→41300（先于业务 title 校验），超限未入库/未落盘；匿名 6000B（>硬上限）仍先 401（鉴权先于解析）。
 
-清理：`smoke-test.mjs` / `edge-smoke.mjs` / `smtp-failure-test.mjs` / `security-regression.mjs` / `m01-hard-limit-test.mjs` 均在开始与结束（异常也）清理自己的测试用户、媒体、好友关系、Refresh/验证码、上传目录与 multipart 临时文件；`security-regression.mjs` 额外清理测试用管理员邮箱变体（`%@aaalife.local`）的 RESET 影子码。交付前核对：数据库仅有 `admin`（id=1，`token_version=0`，email=`admin@aaalife.local`），`media / email_verification_code / user_refresh_token / friend_relation` 均 0 行，`uploads/` 为空，无 `sec_*`/`smoke_*`/`edge_*` 用户。若前端后续联调再产生数据，以实际为准（测试仅按自身前缀清理，不删除其他数据）。测试会推进 `AUTO_INCREMENT`（不影响功能）。自测没有修改 `.env`、`docs/`、`sql/`、`frontend/`。
+第 2 期好友端到端覆盖（`friend-smoke.mjs` 268 项 + lead 脚本 231 项 + 两者 DB 校验）：
+- 游客全部 8 个好友端点 → 40100；管理员自签 Token 全部 → 40300；当前用户只来自 JWT（请求体塞 `fromUserId`/`role` 被忽略）。
+- `GET status`：NONE/自己 NONE/不存在 40401/管理员 40401/`0`、`-1` → 40001 `fieldErrors.userId`/`abc` → 40001；`POST requests`：缺字段、null、0、负、`"abc"`、`"3"`、3.5、true、对象、超 long、无 body → 40001 `fieldErrors.toUserId`；自己 40020；管理员/不存在 40401。
+- 发送→状态/列表：A→B PENDING（`PENDING_OUTGOING`/`PENDING_INCOMING` + pendingRequestId；第三方 NONE）；A→B 重复 40910、B→A 反向 40912；A→C 第二条 outgoing 倒序（C 在前）、撤销后剩 B；C→B 拒绝/重发/撤销完整流转，incoming 倒序、仅 PENDING；已处理申请再 accept/reject/cancel 40913（发送方/接收方/第三方先按角色 40321/40322）；不存在申请 40410。
+- 同意：返回 ACCEPTED；条件更新 + 同事务 `friend_relation` 双向两行且 created_at 相同；A/B 状态 FRIEND 且 becameFriendsAt 相同；好友列表 [Bob]/[Alice] 字段完整（username 保留 `Fr_Bob` 大小写、nickname、avatarUrl、bio、becameFriendsAt，不含 email/role）；同意后申请列表清空；再次 accept/reject/cancel 40913；已是好友发送 40911。
+- 权限实时性：接受前 Bob 看 A 的 FRIENDS 列表/详情/stream/download 全部拒绝（列表仅 PUBLIC；PO 40301）；PRIVATE 40301；接受后 Bob 列表 = PUBLIC+FRIENDS（不含 PRIVATE），详情/stream/download 200 且字节一致；反向 Alice 看 Bob FRIENDS 同理；PRIVATE 始终 40301；删除好友后 Bob 列表立即仅 PUBLIC、FRIENDS 详情/stream/download 40301、isFriend=false；Carol 非好友始终仅 PUBLIC。删好友后素材、ACCEPTED 申请历史保留；双方各自列表正确。
+- 多好友/删除/重加：A 好友 [Carol, Bob] 按成为好友倒序（becameFriendsAt 倒序）；A 删除 C 后剩 B；任意一方删除后双方列表为空；删除自己/管理员/不存在/非好友/重复删除 → 40411；B→A 删除后重新申请并同意成功（新 relation，旧 ACCEPTED 历史保留）；历史含 ACCEPTED/REJECTED/CANCELLED。
+- 并发：C→D 与 D→C 同时发送 → 恰好一个 200、一个 40912，DB 仅 1 条 PENDING（用户行锁生效）；同一申请并发 accept → 恰好一个 200、一个 40913，DB 两行关系且仅一条 ACCEPTED。
 
-**当前服务**：**8080 端口运行中**（用整改后重新构建的 jar，经 `scripts\start.ps1` 冷启动，**PID 30724**，工作目录 `backend/`；`logs/backend.pid`=30724，启动于 11:29:39 左右）。日志 `backend/logs/aaalife-backend.log`（控制台 `logs/console.log`）；启动日志已确认 `AdminInitializer: 超级管理员初始化完成 username=admin id=1` 与 `.env` 加载（DB 3307、uploadDir、multipartTempDir）。`5173` 前端仍在运行，可继续联调。**注意 8080 运行中不可重新打包 jar（Windows 文件锁），需先 `scripts\stop.ps1` 再构建/重启。**
+清理：`friend-smoke.mjs` 处理 `fr_*` 测试用户（`Fr_Alice/Fr_Bob/Fr_Carol/Fr_Dave`）并在开始/结束（异常也）清理用户/申请/关系/Refresh/验证码/媒体/上传目录；lead 的 `friend_smoke_test.py` 清理 `Fr<run>A/B/C` 3 用户；`smoke-test.mjs`/`security-regression.mjs`/`edge-smoke.mjs`/`smtp-failure-test.mjs`/`m01-hard-limit-test.mjs` 清理各自前缀。**本轮全部测试结束后核对**：数据库保留 `admin`（id=1）与既有用户 `L1z`（id=34，1 条 media、其既有 refresh/验证码行——均为本轮之前已有，未触碰）；`friend_apply` / `friend_relation` 均 0 行；无 `fr_*`/`smoke_*`/`sec_*`/`edge_*` 测试用户。测试会推进 `AUTO_INCREMENT`（不影响功能）。自测没有修改 `.env`、`docs/`、`sql/`、`frontend/`、根 `scripts/`（lead 的验收脚本为只读运行，仅由脚本自身写 `test-results/*.json` 报告）。
+
+**当前服务**：**8080 端口运行中**（第 2 期好友新包：`target/aaalife-backend.jar` 31,692,027B @ 16:27:41；经 `scripts\start.ps1` 冷启动，**PID 26028**，16:27:43 启动；`logs/backend.pid`=26028，工作目录 `backend/`）。日志 `backend/logs/aaalife-backend.log`（控制台 `logs/console.log`）；启动日志确认 `.env` 加载（DB 3307、uploadDir、multipartTempDir）。`5173` 前端仍在运行，可继续联调。**注意 8080 运行中不可重新打包 jar（Windows 文件锁），需先 `scripts\stop.ps1` 再构建/重启。**
 
 ## 10. 已知限制 / 风险 / 未测项（含安全整改后）
 
@@ -261,14 +317,20 @@ backend/
 3. **M-01 延迟解析/硬上限**：`resolve-lazily=true` 依赖所有 multipart 端点都在参数解析前经过 `AuthInterceptor`（当前 `/api/media`、`/api/users/me/avatar` 均为 `@UserApi`）；未来若新增公开 multipart 端点，应自行先鉴权，或至少依赖容器硬上限。Tomcat 在提前 401 后会对剩余请求体按默认 `maxSwallowSize`（2MB）从 socket 读取丢弃（不写磁盘）后可能关闭连接；未调整该值。匿名 24MiB 实测两个端点均 401、临时目录峰值增量 0B。默认硬上限 **2GB/2064MB** 未用真实 2GiB 文件实测（受本机资源限制）；用 4096B 文件上限 / 8192B 请求上限的临时实例实测：≤4096B→200、4097B/5000B→容器 41300、multipart 总长 >8192→41300、无入库/落盘；主冒烟实测 2MiB 图片 200、50MiB+1→41300。`VIDEO_MAX_BYTES=-1` 仅取消业务层视频上限，**有效上限仍为 `min(业务上限, UPLOAD_HARD_MAX_BYTES)` 且受请求硬上限**；要允许 >2GiB 上传需同时调大 `UPLOAD_HARD_MAX_BYTES` 与 `UPLOAD_HARD_MAX_REQUEST_BYTES`。`/api/meta/upload-rules` 仍只返回业务 `videoMaxBytes`（契约字段不变，可能为 -1），前端/文档需知悉有效硬上限。
 4. **真实 SMTP 成功投递未实测**（无可用凭证）；失败路径（500 + 作废 + 不泄露）本轮重测 7/7 通过。`MAIL_SSL=false` 时未配置 STARTTLS（按 `.env.example` 的 SSL 465 场景）；若用 587 STARTTLS 需补 `mail.smtp.starttls.enable`。
 5. 真实 2GiB 视频整文件上传未测试；后端按 F 盘 multipart 临时目录流式落盘、FileChannel 分块输出，不会整文件读入内存。2MiB 图片、50MiB+1 拒绝、2048B 小上限视频等已验证。
-6. 管理员旁路（`resolveListVisibilities` / `assertCanView` 的 ADMIN 分支）仅第 3 期后台审计直接调用；第 1 期 HTTP 层管理员 Token 全被 40300 拦截，bypass 分支未 HTTP 实测（代码审阅）。好友关系由 SQL 直接写 `friend_relation` 验证（第 2 期无好友接口，按设计）。
+6. 管理员旁路（`resolveListVisibilities` / `assertCanView` 的 ADMIN 分支）仅第 3 期后台审计直接调用；第 1 期 HTTP 层管理员 Token 全被 40300 拦截，bypass 分支未 HTTP 实测（代码审阅）。第 2 期好友关系已通过真实 API 建立/删除验证（`friend-smoke.mjs` + lead 的 `friend_smoke_test.py`）；管理员无任何好友接口（`/api/friends/**` 对 ADMIN 40300）。
 7. 文件删除 best-effort（DB 已删后磁盘失败只日志），可能残留孤儿文件；无定时清理过期验证码/Refresh 记录（schema 有索引，留待运维脚本）。
 8. 多段 Range 未实现（RFC 允许忽略，返回 200 完整流）；`If-Range`/HEAD 未特别测试（Spring 自动 HEAD 映射）。主冒烟覆盖单段 Range 206、后缀、越界、416。
 9. 并发：Refresh 同一 token 单飞（实测一个 200、一个 40103）、并发 Refresh 后新 Access 可用；`token_version` 用 SQL 原子 `+1`，logout 用行锁；未做高并发压测。验证码 5 次失败计数、并发发码等沿用上轮实现与测试。
 10. 安全审查中除 H-01/M-01/M-02 外的 LOW 项未在本任务范围，行为基本保持：L-01 无 IP/全局限流；L-02 魔数校验深度；L-03 原始 URI 匹配边缘；L-04 CSRF/Origin 校验与 `CORS_ALLOWED_ORIGINS=*` + credentials 陷阱；L-05 JSON `Cache-Control: no-store`/CSP 等安全头；L-06 管理员登录 40310 口令 oracle（`.env` 管理员口令已由 lead 换为随机强口令）；L-07 文档/校验单位/DB 最小权限。上线前应按审查报告继续处理。
 11. `.env` 的 `ADMIN_PASSWORD` 已由 lead 更换为随机强口令，本报告/README 不复述；`.env` 已被 `.gitignore` 忽略，切勿提交。日志/测试日志含本地验证码与测试邮箱，不应随交付包发布。
 12. JSON 响应头仍为 Spring Boot 3 默认的 `application/json`（没有 `;charset=UTF-8` 参数；body 为 UTF-8，中文已验证；过滤器直接写出的 401/403 JSON 带 charset）。若验收严格要求 header 精确包含 charset，可加 converter 配置，本轮未改。
-13. 脚本：`smoke-test.mjs` 已更新 M-02 期望（旧 Access 变 40102、logout 后重新登录继续主流程），并在原 465 项基础上增至 **477** 项；新增 `security-regression.mjs`（94 项）、`m01-hard-limit-test.mjs`（16 项）。本轮构建用 `mvn -q -DskipTests package`（`.mvn/maven.config` 固定 F 盘 repo）；`scripts\start.ps1` 用于冷启动 8080；`scripts\build.ps1` 本轮未单独执行（上轮隔离副本已验证，命令等价）；`start.ps1/stop.ps1/status.ps1` 保持 UTF-8 BOM，编辑时请保留。
-14. 测试数据：`smoke-test.mjs`（`smoke_*`）、`security-regression.mjs`（`sec_h01_*` / `sec_m01_*` / `sec_m02_*` + 管理员邮箱变体影子码）、`edge-smoke.mjs`（`edge_*`）、`m01-hard-limit-test.mjs`（`sec_m01_*`）、`smtp-failure-test.mjs`（`smtp_fail@example.test`）均只清理自身前缀/邮箱；`security-regression.mjs` 末尾核对 `sec_*` 用户/媒体/Refresh/验证码均已清理。交付前核对数据库仅 `admin`（id=1，`token_version=0`，email=`admin@aaalife.local`），其余业务表 0 行、`uploads/` 为空。若前端 e2e 之后创建数据，以实际为准（不会被我方脚本删除）。
-15. 临时测试实例（本轮 8082 边界/硬上限、8083 SMTP）均已停止；只保留 8080（PID 30724）。管理员账号由本轮启动的 `AdminInitializer` 按新 `.env` 重建（原 admin 已随 lead 重建 DB 删除）。
-16. **当前服务**：8080 运行中（整改后新包，PID **30724**，由 `scripts\start.ps1` 启动；`logs/backend.pid`=30724；日志 `backend/logs/aaalife-backend.log`）。复验/重启：`scripts\stop.ps1` → `scripts\build.ps1`（或 mvn）→ `scripts\start.ps1` → `node scripts\smoke-test.mjs`、`node scripts\security-regression.mjs`。8080 运行中不要重新打包（Windows jar 文件锁）。
+13. 脚本：`smoke-test.mjs`（477 项）、`security-regression.mjs`（94 项）、`friend-smoke.mjs`（268 项，第 2 期新增）、`m01-hard-limit-test.mjs`（16 项）、`edge-smoke.mjs`（29 项）、`smtp-failure-test.mjs`（7 项）；根 `scripts/friend_smoke_test.py` 为 lead 独立验收脚本（231 项，未修改）。第 2 期构建/启动使用 `scripts\stop.ps1` → `scripts\build.ps1` → `scripts\start.ps1`；`start.ps1/stop.ps1/status.ps1` 保持 UTF-8 BOM，编辑时请保留。
+14. 测试数据：`friend-smoke.mjs`（`fr_*`，4 用户）、lead `friend_smoke_test.py`（`Fr<run>A/B/C`）、`smoke-test.mjs`（`smoke_*`）、`security-regression.mjs`（`sec_*`）、`edge-smoke.mjs`（`edge_*`）、`m01-hard-limit-test.mjs`（`sec_m01_*`）、`smtp-failure-test.mjs`（`smtp_fail@example.test`）均只清理自身前缀/邮箱。本轮结束核对：`admin` 与既有用户 `L1z`（含其 1 条 media、既有 refresh/验证码行）保留且未被触碰；`friend_apply`/`friend_relation` 0 行；无测试前缀用户。若前端 e2e 之后创建数据，以实际为准（不会被我方脚本删除）。
+15. 临时测试实例（安全整改轮次的 8082/8083）均已停止；第 2 期只保留 8080（PID 26028）。管理员账号仍为 `admin`（id=1，既有），第 2 期启动未重建、未覆盖。
+16. **当前服务**：8080 运行中（第 2 期好友新包，PID **26028**，由 `scripts\start.ps1` 启动；`logs/backend.pid`=26028；日志 `backend/logs/aaalife-backend.log`）。复验/重启：`scripts\stop.ps1` → `scripts\build.ps1`（或 mvn）→ `scripts\start.ps1` → `node scripts\smoke-test.mjs`、`node scripts\security-regression.mjs`、`node scripts\friend-smoke.mjs`、`python scripts\friend_smoke_test.py`。8080 运行中不要重新打包（Windows jar 文件锁）。
+17. **第 2 期好友实现边界/风险**：
+    - 按 docs/10，好友列表与申请列表**不分页**（返回全部自己的好友/待处理申请）；如用户量很大需后续分页（当前契约 `{items,total}` 无 page/size）。
+    - 并发：好友申请发送用“双方 user 行 FOR UPDATE（按 id 升序）+ 唯一 pending 索引兜底”串行化 A↔B；accept/reject/cancel 用申请行锁 + 条件更新；删除用单条 SQL 原子删两行。已用 Node 并发请求验证：双向同时发送恰好一个成功（另一个 40912）、同一申请并发 accept 恰好一个成功（另一个 40913）；未做高并发/压力测试，也未穷举 send×accept×delete 的所有交错（正常路径状态机已完整覆盖）。
+    - `friend_apply` 历史保留：删除好友不会删 ACCEPTED 历史；被拒/撤销/删除后再次申请会新增行（旧行保留）；历史仅由 DB 保留，无查询历史接口（按 docs/10）。
+    - 好友关系不影响认证/`token_version`；删除好友也不会撤销任何会话或删除素材。管理员 `role=ADMIN` 不可成为好友目标、不能调用任何 `/api/friends/**`（40300），也没有管理员好友总览（第 3 期）。
+    - 不存在“用户搜索/全站目录/好友分组/备注/私信/拉黑/通知/好友动态”（docs/10 明确不做）；`GET /api/users/{username}` 仅沿用 `isFriend`；关系状态统一走 `/api/friends/status/{userId}`。

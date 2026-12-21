@@ -184,6 +184,9 @@ function isGuestSafeRequest(config: InternalAxiosRequestConfig): boolean {
   if (/^\/media\/\d+$/.test(path)) return true
   if (/^\/users\/[^/]+$/.test(path) && path !== '/users/me') return true
   if (/^\/users\/[^/]+\/media$/.test(path) && !path.startsWith('/users/me/')) return true
+  // 第 2 期：好友关系状态是公开主页的附加信息。refresh 失败时按游客降级（不展示好友操作），
+  // 避免把正在浏览公开主页的长驻访客直接 401 踢去登录页（security-review L2-04）。
+  if (/^\/friends\/status\/\d+$/.test(path)) return true
   return false
 }
 

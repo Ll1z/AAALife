@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowDown, Key, SwitchButton, User } from '@element-plus/icons-vue'
+import { ArrowDown, Key, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLogout } from '@/composables/useLogout'
 import { openPasswordDialog } from '@/composables/usePasswordDialog'
@@ -35,6 +35,8 @@ function goMyProfile(): void {
 function onCommand(command: string | number | object): void {
   if (command === 'profile') {
     goMyProfile()
+  } else if (command === 'friends') {
+    void router.push({ name: 'friends' })
   } else if (command === 'password') {
     openPasswordDialog()
   } else if (command === 'logout') {
@@ -67,6 +69,12 @@ function onCommand(command: string | number | object): void {
               class="header-me"
             >
               我的主页
+            </RouterLink>
+
+            <!-- 第 2 期：好友导航（桌面与移动端均保留入口；用户菜单中另有「好友管理」） -->
+            <RouterLink :to="{ name: 'friends' }" class="header-friends">
+              <el-icon><UserFilled /></el-icon>
+              好友
             </RouterLink>
 
             <el-dropdown
@@ -103,6 +111,7 @@ function onCommand(command: string | number | object): void {
                   </div>
                   <el-dropdown-menu>
                     <el-dropdown-item command="profile" :icon="User">我的主页</el-dropdown-item>
+                    <el-dropdown-item command="friends" :icon="UserFilled">好友管理</el-dropdown-item>
                     <el-dropdown-item command="password" :icon="Key">修改密码</el-dropdown-item>
                     <el-dropdown-item
                       command="logout"
@@ -244,6 +253,39 @@ function onCommand(command: string | number | object): void {
 }
 
 .header-me:hover {
+  background: rgba(74, 54, 38, 0.06);
+  color: var(--ink);
+}
+
+.header-friends {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  padding: 8px 12px;
+  border-radius: 999px;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.header-friends .el-icon {
+  font-size: 13px;
+}
+
+.header-friends:hover {
+  background: rgba(74, 54, 38, 0.06);
+  color: var(--ink);
+}
+
+.header-friends.router-link-active {
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+}
+
+.header-me.router-link-active {
   background: rgba(74, 54, 38, 0.06);
   color: var(--ink);
 }
@@ -420,6 +462,16 @@ function onCommand(command: string | number | object): void {
     font-size: 13px;
   }
 
+  .header-friends {
+    gap: 4px;
+    padding: 7px 9px;
+    font-size: 12.5px;
+  }
+
+  .header-friends .el-icon {
+    font-size: 12px;
+  }
+
   .user-trigger {
     padding: 4px 7px 4px 4px;
     gap: 5px;
@@ -433,6 +485,10 @@ function onCommand(command: string | number | object): void {
 @media (max-width: 380px) {
   .brand__tag {
     display: none;
+  }
+
+  .header-friends {
+    padding: 7px 8px;
   }
 }
 </style>

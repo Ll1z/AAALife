@@ -529,7 +529,9 @@ def run_suite(br, state):
     expect(friend_page.locator("article.media-card")).to_have_count(3, timeout=15000)
     friend_titles = titles_of(friend_page)
     check(set(friend_titles) == {"海边日落", "只给好友", "山间短片"}, "好友主页可见 PUBLIC + FRIENDS（3 件），不见私密", str(friend_titles))
-    check(friend_page.get_by_text("好友", exact=True).count() >= 1, "好友主页显示「好友」标识")
+    # 第 2 期顶部导航也有「好友」文字，这里限定到主页的 friend-chip，避免误匹配导航链接
+    check(friend_page.locator(".friend-chip").count() == 1 and friend_page.locator(".friend-chip").inner_text().strip() == "好友",
+          "好友主页显示「好友」标识")
     check(friend_page.locator('button[aria-label^="编辑 "]').count() == 0, "好友视角不显示编辑/删除/可见范围控件")
     check(friend_page.locator(".visibility-chip").count() == 0, "好友视角不显示可见范围控件")
     shot(friend_page, "ind11-friend-profile.png")
@@ -575,7 +577,7 @@ def run_suite(br, state):
     check(set(titles_of(friend_page)) == {"海边日落", "山间短片"}, "解除好友后列表立即退回 2 件 PUBLIC")
     r_f2 = fetch_from_page(friend_page, f"/api/media/{friends_id}")
     check(r_f2["status"] == 403 and r_f2["code"] == 40301, "解除好友后 GET 仅好友素材 → 40301")
-    check(friend_page.get_by_text("好友", exact=True).count() == 0, "解除好友后不再显示「好友」标识")
+    check(friend_page.locator(".friend-chip").count() == 0, "解除好友后不再显示「好友」标识")
     friend_page.screenshot(path=str(SHOTS / "ind13-friend-removed.png"), full_page=True)
 
     # ============================================================ 7. 编辑 / 快速改权限
@@ -811,4 +813,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-
