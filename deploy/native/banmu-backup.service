@@ -1,0 +1,16 @@
+[Unit]
+Description=Banmu daily backup (DB + uploads + config, local)
+Documentation=file:/opt/banmu/source/deploy/native/README.md
+After=mysql.service
+Wants=mysql.service
+
+[Service]
+Type=oneshot
+User=root
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/banmu-ops backup --with-config --keep-count 7 --keep-days 14
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

@@ -3,14 +3,14 @@ import BrandMark from './BrandMark.vue'
 </script>
 
 <template>
-  <div class="boot-splash" role="status" aria-live="polite" aria-label="正在载入拾光集">
+  <div class="boot-splash" role="status" aria-live="polite" aria-label="正在载入半亩">
     <div class="boot-splash__inner">
       <div class="boot-splash__mark">
         <span class="boot-splash__halo" aria-hidden="true"></span>
         <BrandMark :size="64" />
       </div>
-      <p class="boot-splash__brand">半亩 <span>拾光集</span></p>
-      <p class="boot-splash__text">正在翻开你的拾光集<span class="boot-splash__dots" aria-hidden="true">…</span></p>
+      <p class="boot-splash__brand">半亩</p>
+      <p class="boot-splash__text">正在翻开你的半亩<span class="boot-splash__dots" aria-hidden="true">…</span></p>
       <div class="boot-splash__bar" aria-hidden="true"><i></i></div>
     </div>
   </div>

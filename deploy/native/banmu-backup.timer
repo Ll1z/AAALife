@@ -1,0 +1,12 @@
+[Unit]
+Description=Banmu daily backup timer (03:30 Asia/Shanghai)
+Documentation=file:/opt/banmu/source/deploy/native/README.md
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=banmu-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -159,8 +159,8 @@ async function loadProfile(options: { syncFriend?: boolean } = {}): Promise<void
     resetFriendState()
     document.title =
       profileError.value.kind === 'not-found'
-        ? '主页不存在 · 半亩 拾光集'
-        : '主页加载失败 · 半亩 拾光集'
+        ? '主页不存在 · 半亩'
+        : '主页加载失败 · 半亩'
   } finally {
     if (seq === profileSeq) profileLoading.value = false
   }
@@ -206,7 +206,7 @@ async function loadMedia(): Promise<void> {
       // 主页用户不存在：以主页级 404 状态呈现
       profile.value = null
       profileError.value = { kind: 'not-found', message: apiError.message || '用户不存在' }
-      document.title = '主页不存在 · 半亩 拾光集'
+      document.title = '主页不存在 · 半亩'
     } else {
       listError.value = apiError.message || '素材列表加载失败，请稍后重试'
     }

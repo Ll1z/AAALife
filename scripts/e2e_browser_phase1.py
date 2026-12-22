@@ -310,7 +310,7 @@ def run_suite(br, state):
     reg_panel.locator('input[name="confirmPassword"]').fill(password)
     shot(owner_page, "ind02-register-filled.png")
 
-    reg_panel.get_by_role("button", name=re.compile("注册并进入拾光集")).click()
+    reg_panel.get_by_role("button", name=re.compile("注册并进入半亩")).click()
     owner_page.wait_for_url(re.compile(r"/u/" + re.escape(owner_user)), timeout=20000)
     expect(owner_page.locator("#profile-display-name")).to_contain_text("小满", timeout=15000)
     expect(owner_page.locator(".hero-bio")).to_be_visible(timeout=15000)
@@ -517,7 +517,7 @@ def run_suite(br, state):
         expect(panel).to_be_visible(timeout=15000)
         panel.locator('input[name="username"]').fill(username)
         panel.locator('input[name="password"]').fill(password)
-        panel.get_by_role("button", name=re.compile("进入我的拾光集")).click()
+        panel.get_by_role("button", name=re.compile("进入我的半亩")).click()
         page.wait_for_url(re.compile(r"/u/" + re.escape(username)), timeout=20000)
         expect(page.locator("#profile-display-name")).to_be_visible(timeout=15000)
 
@@ -698,7 +698,7 @@ def run_suite(br, state):
     expect(panel).to_be_visible(timeout=15000)
     panel.locator('input[name="username"]').fill(owner_user.lower())
     panel.locator('input[name="password"]').fill(password)
-    panel.get_by_role("button", name=re.compile("进入我的拾光集")).click()
+    panel.get_by_role("button", name=re.compile("进入我的半亩")).click()
     owner_page.wait_for_url(re.compile(r"/u/" + re.escape(owner_user)), timeout=20000)
     expect(owner_page.locator("article.media-card")).to_have_count(3, timeout=15000)
     check(True, "退出后用不同大小写用户名登录成功，跳回保留原大小写的主页，列表恢复 3 件")

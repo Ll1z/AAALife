@@ -98,7 +98,7 @@ function handleLogout(): void {
   <section class="profile-hero" aria-labelledby="profile-display-name">
     <div class="hero-banner">
       <HeroCover :seed="profile.username" />
-      <span class="hero-banner__stamp" aria-hidden="true">AAALIFE · 拾光集</span>
+      <span class="hero-banner__stamp" aria-hidden="true">BANMU</span>
       <span class="hero-banner__watermark" aria-hidden="true">@{{ profile.username }}</span>
       <span class="hero-banner__tape" aria-hidden="true"></span>
     </div>

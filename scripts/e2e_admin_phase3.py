@@ -278,7 +278,7 @@ def ui_login_user(page, username: str, password: str):
     expect(panel).to_be_visible(timeout=15000)
     panel.locator('input[name="username"]').fill(username)
     panel.locator('input[name="password"]').fill(password)
-    panel.get_by_role("button", name=re.compile("进入我的拾光集")).click()
+    panel.get_by_role("button", name=re.compile("进入我的半亩")).click()
     page.wait_for_url(re.compile(r"/u/" + re.escape(username)), timeout=20000)
 
 

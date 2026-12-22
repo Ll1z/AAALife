@@ -307,7 +307,7 @@ def build_payload(stage: Path, *, with_config: bool, migration: bool, allow_dirt
         "createdAt": ts,
         "hostname": socket.gethostname(),
         "runtime": "native: nginx + mysql8 + jdk17 + systemd",
-        "app": "半亩 · 拾光集 (Banmu)",
+        "app": "半亩 (Banmu)",
         "appDir": str(APP_DIR),
         "database": DB_NAME,
         "dbUser": DB_USER,

@@ -1,4 +1,4 @@
-# 半亩 · 拾光集
+# 半亩
 
 「轻量私密相册 & 短视频分享」Web 应用：图片/视频上传、在线预览与播放、原文件下载、三档可见范围（公开 / 仅好友 / 仅自己）、个人主页、**好友体系（主页加好友、申请/同意/拒绝/撤销、好友管理页、删除好友）**、**只读管理员后台（用户/全部素材含私密/好友关系/申请记录/预览下载）**、邮箱验证码注册与找回密码、JWT 双 Token 登录态。  
 全栈：**Spring Boot 3.4 + MyBatis-Plus + MySQL 8 + JWT + 本地文件存储** ｜ **Vue 3 + Vite + TypeScript + Element Plus**。
@@ -14,7 +14,7 @@ git clone https://gitee.com/li-longzhou/AAALife.git
 ```
 
 > **当前进度（2026-12-22）：第 1–3 期已交付，并已实际上线到华为云 `http://124.71.236.56`（原生 Nginx + MySQL 8 + JDK17 + systemd；HTTP 临时验证，强烈建议尽快绑定域名启用 HTTPS）。**  
-> 项目更名为 **半亩 · 拾光集**（原 AAALife；Java 包名、DB 名与 GitHub/Gitee 仓库 URL 沿用旧标识以保兼容）；线上部署记录、管理员登录、磁盘/流量策略、COS 与 Docker 取舍见 [`docs/17`](docs/17-线上部署与半亩更名.md)。  
+> 项目最终名 **半亩**（按你的意见去掉了「拾光集」副标；原 AAALife；Java 包名、DB 名与 GitHub/Gitee 仓库 URL 沿用旧标识以保兼容）；线上部署、管理员登录、流量/备份/安全待办见 [`docs/17`](docs/17-线上部署与半亩更名.md)、[`docs/18`](docs/18-资源策略与上线待办.md)。  
 > 分期：第 1 期 = 数据库全量设计 + 基础鉴权 + 上传预览播放下载 + 三档权限；第 2 期 = 好友体系；第 3 期 = 管理员后台 + 可迁移部署/备份/迁移层；**已上线（原生部署）**。
 
 ## 开源仓库说明
@@ -45,15 +45,16 @@ git clone https://gitee.com/li-longzhou/AAALife.git
 | 15 | [`docs/15-第3期-测试报告.md`](docs/15-第3期-测试报告.md) | 第 3 期验收结果（管理员 208/59、后端 396、回归、HIGH 修复、部署静态验证）、已知限制、复现命令 |
 | 16 | [`docs/16-独立安全审查报告-第3期.md`](docs/16-独立安全审查报告-第3期.md) | 第 3 期独立安全/部署审查全文（HIGH-01 修复关闭；残余 LOW/INFO 清单） |
 | 17 | [`docs/17-线上部署与半亩更名.md`](docs/17-线上部署与半亩更名.md) | 更名半亩、华为云原生上线记录、管理员登录、磁盘/流量策略、COS 评估、Docker vs 原生、原生备份/迁移工具与验证边界 |
-| — | [`docs/screenshots/`](docs/screenshots/) | 53 张界面截图（第 1/2 期 + 第 3 期管理台 9 张精选 + 2 张线上真实截图；旧截图保留更名前品牌） |
+| 18 | [`docs/18-资源策略与上线待办.md`](docs/18-资源策略与上线待办.md) | 最终命名/月度流量/COS 暂缓等决策；图片视频压缩与缩略图方案讨论；SMTP 授权码步骤；自动备份状态；安全待办清单 |
+| — | [`docs/screenshots/`](docs/screenshots/) | 53 张界面截图（第 1/2 期 + 第 3 期管理台 9 张 + 2 张最新线上「半亩」截图；旧截图保留历史品牌） |
 
 ## 线上访问（当前）
 
-- **线上地址**：**http://124.71.236.56/**（华为云 · Ubuntu 24.04，2 核 2G / 40GB；HTTP 80 临时，域名/HTTPS 待配置，见 docs/17 §9）。
+- **线上地址**：**http://124.71.236.56/**（华为云 · Ubuntu 24.04，2 核 2G / 40GB；HTTP 80 临时，域名暂缓、等名称定后申请；见 docs/17 §9）。
 - **管理员后台**：**http://124.71.236.56/admin/login**，用户名 `admin`；密码只保存在服务器 `/opt/banmu/.env` 的 `ADMIN_PASSWORD`（root 可读，不写入仓库/文档）；首次登录后请按 [`docs/17 §5`](docs/17-线上部署与半亩更名.md#5-管理员登录与改密) 改密。
 - **部署方式**：**原生部署**（Nginx 1.24 + MySQL 8.0.46 + OpenJDK 17 + systemd；`/opt/banmu`）——本次未用 Docker（2G 内存/40GB 盘的权衡见 docs/17 §4）；Docker Compose/Caddy 方案保留为长期备用。
-- **生产上限**：图片 20MiB / 视频 100MiB / 单批 20；Nginx body 140m；`/uploads` 不暴露；CSP/安全头/缓存/gzip 已启用；**SMTP 关闭**（普通注册/找回暂不可用，需提供授权码）。
-- **原生运维**：`sudo banmu-ops status|backup|export-migration|verify|restore`（[deploy/native/README.md](deploy/native/README.md)）；线上冒烟 23/23、原生备份/迁移 verify + 沙箱恢复已验证（完整生产恢复演练未做）。完整记录：[docs/17](docs/17-线上部署与半亩更名.md)。
+- **生产上限**：图片 20MiB / 视频 100MiB / 单批 20；Nginx body 140m；`/uploads` 不暴露；CSP/安全头/缓存/gzip 已启用；**SMTP 关闭**（普通注册/找回暂不可用；授权码获取步骤见 [docs/18 §3](docs/18-资源策略与上线待办.md)）。
+- **原生运维**：`sudo banmu-ops status|backup|export-migration|verify|restore`（[deploy/native/README.md](deploy/native/README.md)）；**每日 03:30 自动备份**已装（`banmu-backup.timer`，保留 7 份/14 天，含配置；同盘，不算异地）；线上冒烟 23/23、原生备份/迁移 verify + 沙箱恢复已验证（完整生产恢复演练未做）。完整记录：[docs/17](docs/17-线上部署与半亩更名.md)、[docs/18](docs/18-资源策略与上线待办.md)。
 
 ## 快速启动（本机当前环境）
 
@@ -78,8 +79,8 @@ powershell -ExecutionPolicy Bypass -File scripts\latest-email-code.ps1 -Email �
 powershell -ExecutionPolicy Bypass -File scripts\latest-email-code.ps1 -Email 你的邮箱 -Purpose REGISTER
 ```
 
-4. 把 6 位验证码填入 → 「注册并进入拾光集」→ 成功自动登录并进入 `/u/{用户名}`。
-5. **登录**：打开 `/login` 的「登录」Tab，输入 **用户名 + 密码**（不是邮箱）→「进入我的拾光集」。用户名大小写不敏感；管理员账号不走普通登录（40310），请走独立入口 `/admin/login`；普通用户请用刚注册的账号。
+4. 把 6 位验证码填入 → 「注册并进入半亩」→ 成功自动登录并进入 `/u/{用户名}`。
+5. **登录**：打开 `/login` 的「登录」Tab，输入 **用户名 + 密码**（不是邮箱）→「进入我的半亩」。用户名大小写不敏感；管理员账号不走普通登录（40310），请走独立入口 `/admin/login`；普通用户请用刚注册的账号。
 6. 验证码规则：60 秒内不能重复发；每次重新发送都会让旧码作废；10 分钟内有效；连续错 5 次作废。收不到邮件或提示频繁时，等倒计时结束再点一次，再查看最新日志。
 7. 想真实收邮件：在 `.env` 配 `SMTP_ENABLED=true` 和 `MAIL_*`（QQ 邮箱示例：`MAIL_HOST=smtp.qq.com`、`MAIL_PORT=465`、`MAIL_USERNAME=你的QQ邮箱`、`MAIL_PASSWORD=QQ邮箱SMTP授权码`、`MAIL_FROM=同邮箱`、`MAIL_SSL=true`），然后 `backend\scripts\stop.ps1` → `start.ps1` 重启后端。授权码不是 QQ 登录密码，需在 QQ 邮箱「设置 → 账户」开启 SMTP 服务生成。
 8. **好友功能（第 2 期）**：登录后顶部「好友」/ 用户菜单「好友管理」→ `/friends`；加好友只能在对方主页（`/u/用户名`）点「加好友」发送申请（没有搜索）；对方在「好友申请」同意后互为好友、互见「仅好友」素材；删除好友后立即收回。
@@ -121,6 +122,7 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 | **第 3 期 · 独立安全审查** | **HIGH-01 已修复并独立复核关闭**；无 Medium/Critical；残余 LOW/INFO 见 docs/16 |
 | **第 3 期 · 部署/迁移层静态验证** | `validate_deploy` **261/0**、`selftest` **93/0**、独立部署工具 **30/30**、`bash -n` 11 脚本通过；**本机无 Docker，未实机运行** |
 | **线上 · 生产冒烟（部署后真实浏览器 + 上传）** | **23 / 23 通过**（品牌、管理员登录/四页、注册、上传、stream/download sha256、20MiB 超限拒绝、管理员预览、安全头、无 JS/CSP 错误）；原生 `backup`/`export-migration`/`verify` + 沙箱恢复通过；**完整生产恢复演练未做** |
+| **线上 · 第二轮（去掉副标 + 自动备份）** | 前端重建并上线：标题/品牌为 **半亩**、页面与 dist 无「拾光集」、0 未捕获 JS 错误；`banmu-backup.timer` 已启用并手动触发成功（03:30 每日，7 份/14 天）；去掉副标后的本地回归：E2E 89/89、45/45、管理员 59/59；详情见 docs/18 |
 | **第 2 期 · 独立好友 API 验收**（`scripts/friend_smoke_test.py`） | **231 / 231 通过** |
 | **第 2 期 · 独立好友浏览器 E2E**（`scripts/e2e_friends_phase2.py`，Playwright） | **45 / 45 通过**，无未捕获 JS 异常，19 张现场截图 |
 | **第 2 期 · 后端好友端到端自测**（`backend/scripts/friend-smoke.mjs`） | **268 / 268 通过**（并发/IDOR/权限/边界） |
@@ -158,7 +160,7 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 - **额外防护**：管理员密码错误/非管理员/不存在统一 40120；**两层内存限流**——解析后账号 + 可信 IP 5 次/15min、账号级跨 IP 20 次/15min → 42920（`retryAfterSeconds`/`Retry-After`）；仅 loopback/private remote 采信 XFF 且 Caddy 覆盖 XFF；`no-store`、noindex、用户前台无后台入口；HIGH-01（Unicode 等价用户名/XFF 绕过）修复并独立复核关闭。
 - **只读管理台 `/admin/**`**（独立深墨/暖金 AdminLayout + admin store）：`/admin` 数据总览（用户/素材/字节/可见性/好友/申请 + 最近上传）、`/admin/users`（搜索/分页/素材数/好友数/查看素材）、`/admin/media`（全部用户全部可见性含 PRIVATE、上传记录、筛选/搜索/排序/分页、图片/视频预览、下载原文件）、`/admin/friends`（每对去重的好友关系 + 4 状态好友申请记录）；**无改/删/上传操作**；游客/普通用户访问被守卫送 `/admin/login`，后端仍强制 40100/40300；390/360 移动端适配。
 - **部署可迁移（Docker Compose + Caddy 2 + MySQL 8）**：`deploy/` 三容器（db/backend/web），仅 web 发布 80/443；Caddy 自动 HTTPS、安全头/CSP/HSTS、SPA fallback、`/uploads/*` 404、`/api` 反代；backend 非 root UID 10001；数据在 `deploy/data/{mysql,uploads,multipart-tmp,logs,caddy}`；镜像从仓库根构建，不依赖本机 F 盘路径/缓存。
-- **线上原生部署与更名（2026-12-22）**：品牌 AAALife → **半亩**；华为云 Ubuntu 24.04 上线（Nginx + MySQL 8 + OpenJDK 17 + systemd，2GB swap，`/opt/banmu`）；生产上限图 20MiB/视频 100MiB；原生备份/迁移/校验/恢复工具 `deploy/native/banmu_ops.py`（`banmu-ops`），已实测备份、迁移、verify、沙箱恢复；HTTP 临时+SMTP 关闭+root 密码/8888 风险已记录 docs/17 §9。
+- **线上原生部署与更名（2026-12-22）**：品牌 AAALife → **半亩**（最终名，去掉「拾光集」副标）；华为云 Ubuntu 24.04 上线（Nginx + MySQL 8 + OpenJDK 17 + systemd，2GB swap，`/opt/banmu`）；生产上限图 20MiB/视频 100MiB；原生备份/迁移/校验/恢复工具 `deploy/native/banmu_ops.py`（`banmu-ops`），已实测备份、迁移、verify、沙箱恢复；每日 03:30 自动备份已装（同盘，仍需异地）；HTTP 临时、SMTP 关闭、root 密码/8888 风险与压缩/COS/SMTP 方案见 docs/17、docs/18。
 - **备份 / 整站迁移 / 新机恢复（Docker 备用方案）**：`backup.sh`（mysqldump 一致快照 + uploads + manifest + sha256，支持 `--with-config`、保留策略、可选 rclone 异地）；`export-migration.sh` 追加 `source.tar.gz`（git archive/源码）构成整站迁移包（默认要求停写、600 + `.sha256`）；`import-migration.sh` 校验/安全解包/默认拒绝覆盖（`--force` 自动 pre-restore 备份）/db 导入/uploads 还原/manifest 行数校验/启动/verify；`restore.sh` 回滚；`verify.sh`、`status.sh`、`logs.sh`、`down.sh`、`up.sh`；`validate_deploy.py` / `selftest.sh` 静态与函数级自检；docs/14 含首次部署、HTTPS、管理员改密、迁移导出/新机恢复/回滚/恢复演练/故障排查与未实测边界。
 
 ## 范围边界（按确认不做 / 后续期）
@@ -167,7 +169,7 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 - **第 3 期（已交付）**：管理员后台（独立认证/限流、总览、用户、全部素材含 PRIVATE 与上传记录、好友关系、好友申请、预览/下载，仅只读）+ 生产 Docker Compose/Caddy/MySQL 部署与备份/整站迁移/新机恢复；见上。**Docker 部署层未在本机 Docker 实跑**，首次 Linux 上线须按 docs/14 实机验收与恢复演练。
 - **第 3 期上线（2026-12-22，已实际部署）**：华为云 2C2G/40GB **原生部署**（不是 Docker）已上线 `http://124.71.236.56`；生产冒烟 23/23、原生备份/迁移校验+沙箱恢复通过；HTTP 临时、SMTP 未启用、完整生产恢复演练未做；见 docs/17。更名「半亩」已完成用户可见界面/文档；仓库名/包名暂沿用 AAALife。
 - **不做（第 3 期范围外）**：管理员写操作（改/删用户、素材、好友）、管理员改密 UI/多管理员/审计操作表、高可用/多副本、自动异地备份/监控告警/CI-CD、对象存储直传、MySQL PITR/主从、DNS-01、CDN/WAF；用户侧直播/推流、评论、点赞、收藏、私信、好友搜索/分组/备注/拉黑/通知、付费会员、视频转码、移动 App。
-- **线上待办（第 4 期候选，待确认）**：域名 + HTTPS（当前 HTTP 明文，需优先）；SMTP 真发信；上传前图片压缩/缩略图/视频 720p 转码；COS/OBS 异地备份与媒体层 + CDN；管理员改密 UI/审计；每日自动备份 cron。详见 docs/17 §7–§10。
+- **线上待办（第 4 期候选，待确认，详见 docs/18 §5/§7）**：域名 + HTTPS（当前 HTTP 明文，等域名）；SMTP 授权码与真实发信；图片压缩/缩略图 + 视频转码（待选型）；COS/OBS 异地备份与媒体层 + CDN（暂缓）；管理员改密 UI/审计；root 改密/SSH 密钥/限制 8888 等安全待办。每日 03:30 自动备份已装（本机；异地待做）。
 - **已知限制（第 1 期）**：无 IP 级限流/登录锁定；文件魔数校验为浅层；未内置 CSP（部署层补）；真实 SMTP 成功投递未测；2GiB 真实大视频未测；MP4 播放取决于编码；详见 `docs/07 §8` 与 `docs/09`。
 - **已知限制（第 2 期好友安全审查）**：L2-01 logout 仅在携带当前有效 Refresh 时递增 `token_version`（M-02 残边）；L2-02 CSRF 依赖 `SameSite=Lax` + CORS 白名单；L2-03 `INSERT IGNORE` 吞错、申请 id 存在性 oracle、好友申请无冷却/限流；L2-04 已修复。
 - **已知限制（第 3 期安全审查，详见 docs/16 §四）**：账号级 20 次限流可被 4+ IP 用于 15 分钟 admin 登录 DoS（权衡）；登录输入无长度上限/无限流 map 硬上限清空/无 per-IP 总量、XFF 信任边界依赖 compose/Caddy 拓扑、迁移包非签名、Cookie-only admin 访问 40100 文档说明；均 Low/Info 不阻断。Docker 运行时/真实证书/恢复全链路/监控/HA 等未验证（docs/14 §1.3、§18）。详见 [`docs/12-独立安全审查报告-第2期.md`](docs/12-独立安全审查报告-第2期.md) 与 [`docs/11-第2期-测试报告.md`](docs/11-第2期-测试报告.md) §4。
@@ -176,8 +178,8 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 
 ```text
 半亩/
-├─ docs/                  # 01…17 文档 + screenshots/（53 张）
-├─ deploy/                # 可迁移部署层：Compose+Caddy+MySQL + native/（本次线上原生备份/迁移工具、docs/17）
+├─ docs/                  # 01…18 文档 + screenshots/（53 张）
+├─ deploy/                # 可迁移部署层：Compose+Caddy+MySQL + native/（原生备份/迁移/自动备份 timer、docs/17–18）
 ├─ sql/                   # 00_drop_all / 01_schema / 02_security_hardening_migration
 ├─ backend/               # Spring Boot 后端（README、scripts、src）
 ├─ frontend/              # Vue 3 前端（README、src、dist）
@@ -190,11 +192,12 @@ npm run dev        # http://localhost:5173，/api 代理到 127.0.0.1:8080
 
 ## 下一步
 
-**已上线**：http://124.71.236.56/ （原生部署；管理员 `/admin/login`；密码在服务器 `/opt/banmu/.env`）。验收/记录见 [`docs/17`](docs/17-线上部署与半亩更名.md) 与 [`docs/15`](docs/15-第3期-测试报告.md)。待你确认/提供（详见 docs/17 §10）：
+**已上线**：http://124.71.236.56/ （原生部署；管理员 `/admin/login`；密码在服务器 `/opt/banmu/.env`）。最终名 **半亩**（无副标），已去掉「拾光集」；记录见 [`docs/17`](docs/17-线上部署与半亩更名.md)、[`docs/18`](docs/18-资源策略与上线待办.md)。
 
-1. 「半亩」是否满意；GitHub/Gitee 仓库名是否一起改为 `banmu`（包名/DB 名建议不动）；
-2. 域名 + DNS → 启用 HTTPS/443、`COOKIE_SECURE=true`（**强烈建议优先做**）；
-3. SMTP 授权码（普通用户注册/找回）与是否使用 COS/OBS（先做异地备份，或规划第 4 期媒体层/CDN）；
-4. 是否做图片压缩/缩略图/视频转码（是否保留原图、最大边、视频分辨率/码率、单文件上限）；
-5. 是否协助改 root 密码/SSH 密钥、收紧 8888 端口、配置每日备份 cron；
-6. 100GB 流量包是每月还是年度一次性（用于决定优化紧迫度）。
+本轮已按你的意见：去掉副标、确认 100GB 为月度包、先装每日 03:30 本机自动备份、记录安全待办、COS 暂缓、准备 SMTP/压缩方案。**还要等你**（详见 docs/18 §7）：
+
+1. **SMTP 授权码**（QQ 邮箱获取步骤见 docs/18 §3）→ 我开普通注册并实测发信；
+2. **压缩选型**（是否保留原图/原视频、图片长边与质量、视频 1080p/30fps/CRF25、异步转码接受度、先图片还是图片+视频）→ 再排第 4 期实现；
+3. **域名**（名称已定后可申请）→ 我配 HTTPS/443、`COOKIE_SECURE=true`；
+4. **安全待办**（docs/18 §5）先做哪几项（root 改密/SSH 密钥/限制 8888/管理员改密）；
+5. **异地备份**：COS/OBS 暂缓；是否先加每周导出/提醒；仓库名是否改为 `banmu`。

@@ -9,7 +9,7 @@ withDefaults(
     caption?: string
   }>(),
   {
-    eyebrow: 'AAALIFE · 拾光集',
+    eyebrow: 'BANMU',
     headlineTop: '把日常，',
     headlineBottom: '收进一册温柔里。',
     caption: '轻盈的照片与短视频手账 —— 三档可见范围，只与重要的人分享。',
@@ -29,11 +29,10 @@ withDefaults(
           <div class="showcase-grain" aria-hidden="true"></div>
 
           <div class="showcase-top">
-            <RouterLink to="/" class="showcase-brand" aria-label="半亩 拾光集">
+            <RouterLink to="/" class="showcase-brand" aria-label="半亩">
               <BrandMark :size="40" />
               <span class="showcase-brand__text">
                 <span class="showcase-brand__name">半亩</span>
-                <span class="showcase-brand__tag">拾光集</span>
               </span>
             </RouterLink>
             <span class="showcase-vol">VOL. 01</span>
@@ -89,7 +88,7 @@ withDefaults(
           <div class="auth-panel__inner">
             <slot />
           </div>
-          <p class="auth-panel__note">半亩 拾光集 · 轻量、私密，只与重要的人分享</p>
+          <p class="auth-panel__note">半亩 · 轻量、私密，只与重要的人分享</p>
         </main>
       </div>
     </div>

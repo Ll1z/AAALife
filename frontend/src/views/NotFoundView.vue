@@ -25,7 +25,7 @@ const attemptedPath = computed(() => route.fullPath)
         <EmptyState
           variant="not-found"
           title="这一页，走丢在风里了"
-          description="你访问的地址不存在，或者已经被轻轻移走。\n别担心，好故事还在你的拾光集里。"
+          description="你访问的地址不存在，或者已经被轻轻移走。\n别担心，好故事还在你的半亩里。"
         >
           <el-button type="primary" size="large" :icon="House" @click="router.push('/')">
             {{ homeLabel }}

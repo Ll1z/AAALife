@@ -183,10 +183,10 @@ async function handleSubmit(): Promise<void> {
 
 <template>
   <AuthShell
-    eyebrow="AAALIFE · 拾光集"
+    eyebrow="BANMU"
     headline-top="别着急，"
     headline-bottom="钥匙一直在这里。"
-    caption="验证注册邮箱、重设密码，很快就能回到你的拾光集。"
+    caption="验证注册邮箱、重设密码，很快就能回到你的半亩。"
   >
     <RouterLink :to="{ name: 'login' }" class="auth-back">
       <el-icon><ArrowLeft /></el-icon>

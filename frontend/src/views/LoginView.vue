@@ -339,7 +339,7 @@ async function handleRegister(): Promise<void> {
 <template>
   <AuthShell>
     <div class="auth-head">
-      <p class="auth-eyebrow">WELCOME TO AAALIFE</p>
+      <p class="auth-eyebrow">WELCOME TO BANMU</p>
       <h2 class="auth-title">
         {{ activeTab === 'login' ? '好久不见，回来看看。' : '初次见面，很高兴认识你。' }}
       </h2>
@@ -439,7 +439,7 @@ async function handleRegister(): Promise<void> {
         :loading="loginBusy"
         :disabled="loginBusy"
       >
-        {{ loginBusy ? '正在登录…' : '进入我的拾光集' }}
+        {{ loginBusy ? '正在登录…' : '进入我的半亩' }}
       </el-button>
 
       <p class="auth-alt">
@@ -575,7 +575,7 @@ async function handleRegister(): Promise<void> {
         :loading="registerBusy"
         :disabled="registerBusy || sendingCode"
       >
-        {{ registerBusy ? '正在创建账号…' : '注册并进入拾光集' }}
+        {{ registerBusy ? '正在创建账号…' : '注册并进入半亩' }}
       </el-button>
 
       <p class="auth-alt">

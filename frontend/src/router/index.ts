@@ -26,7 +26,7 @@ const routes: RouteRecordRaw[] = [
     path: '/',
     name: 'root',
     component: () => import('@/views/RootView.vue'),
-    meta: { title: '拾光集', chrome: false },
+    meta: { title: '半亩', chrome: false },
   },
   {
     path: '/login',
@@ -175,5 +175,5 @@ router.afterEach((to) => {
     document.title = title ? `${title} · 半亩 管理台` : '半亩 管理台'
     return
   }
-  document.title = title ? `${title} · 半亩 拾光集` : '半亩 · 拾光集'
+  document.title = title ? `${title} · 半亩` : '半亩'
 })
