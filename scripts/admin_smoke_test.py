@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-AAALife 第 3 期 管理员后台 API 独立验收脚本
+半亩 第 3 期 管理员后台 API 独立验收脚本
 ================================================
 
 覆盖：
@@ -660,7 +660,7 @@ def cleanup(ctx, keep: bool):
 # --------------------------------------------------------------------------- main
 def main():
     global BASE
-    parser = argparse.ArgumentParser(description="AAALife 第 3 期管理员后台 API 验收脚本")
+    parser = argparse.ArgumentParser(description="半亩 第 3 期管理员后台 API 验收脚本")
     parser.add_argument("--base-url", default=os.environ.get("API_BASE", "http://127.0.0.1:8080"))
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--report", default=str(ROOT / "test-results" / "admin-api-report.json"))
@@ -693,7 +693,7 @@ def main():
     ctx["admin_id"] = admin_before[0]["id"] if admin_before else None
     ctx["admin_token_ids_before"] = {r["id"] for r in db_query("SELECT id FROM user_refresh_token WHERE user_id=%s", (ctx["admin_id"],))} if ctx["admin_id"] else None
 
-    print(f"AAALife 第 3 期 管理员后台 API 验收开始：base={BASE} run={run}", flush=True)
+    print(f"半亩 第 3 期 管理员后台 API 验收开始：base={BASE} run={run}", flush=True)
     failed = False
     err_text = ""
     try:

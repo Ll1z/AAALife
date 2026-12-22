@@ -1,5 +1,5 @@
 # ============================================================================
-# AAALife · Caddy 2 生产网关（烘焙进 web 镜像：deploy/Caddyfile）
+# 半亩 · Caddy 2 生产网关（烘焙进 web 镜像：deploy/Caddyfile）
 # ----------------------------------------------------------------------------
 # 站点地址与 ACME 邮箱由 compose 注入：
 #   SITE_ADDRESS=aaalife.example.com   → 自动 HTTPS（80→443，Let's Encrypt）

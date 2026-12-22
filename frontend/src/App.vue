@@ -57,7 +57,7 @@ function adminViewKey(current: RouteLocationNormalizedLoaded): string {
     </template>
     <div v-else class="admin-boot" role="status" aria-live="polite">
       <div class="admin-boot__seal" aria-hidden="true">拾</div>
-      <p class="admin-boot__title">AAALife 管理台</p>
+      <p class="admin-boot__title">半亩 管理台</p>
       <p class="admin-boot__text">正在校验管理员会话<span aria-hidden="true">…</span></p>
       <span class="admin-boot__bar" aria-hidden="true"><i></i></span>
     </div>

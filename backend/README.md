@@ -1,4 +1,4 @@
-# AAALife 后端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
+# 半亩 后端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
 
 > **开源仓库说明**：本仓库不包含 `.env` 与 `.mvn/maven.config`（后者是本机把 Maven repo 指向 F 盘 `F:/AAALife-dev/m2repo` 的私有配置，已 gitignore）。克隆后直接 `mvn -q -DskipTests package` 即可使用默认 Maven 仓库；下文出现的 F 盘路径均为本机实测环境示例。
 
@@ -51,7 +51,7 @@
 ```powershell
 $env:JAVA_HOME = 'C:\Users\L1z\.jdks\openjdk-23'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-Set-Location AAALife\backend
+Set-Location 半亩\backend
 
 # 方式 A（推荐）：构建脚本（内部已加引号传 repo，跳过测试）
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1

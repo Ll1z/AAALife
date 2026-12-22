@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife · 首次部署 / 更新：构建镜像 → 启动 db/backend/web → 等待健康 → 校验
+# 半亩 · 首次部署 / 更新：构建镜像 → 启动 db/backend/web → 等待健康 → 校验
 # 用法：sudo ./deploy/up.sh [--skip-build] [--no-verify] [--local] [--http-wait N]
 # 详见 docs/14-部署与迁移.md「首次部署」「更新」。
 # ============================================================================
@@ -11,7 +11,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 usage() {
     cat <<'EOF'
-AAALife 首次部署 / 更新：构建镜像 → 启动 db/backend/web → 等待健康 → verify.sh
+半亩 首次部署 / 更新：构建镜像 → 启动 db/backend/web → 等待健康 → verify.sh
 
 用法：
   sudo ./deploy/up.sh [选项]

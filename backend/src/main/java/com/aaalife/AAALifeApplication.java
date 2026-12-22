@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import java.util.TimeZone;
 
 /**
- * AAALife 第 1 期后端启动类。
+ * 半亩 第 1 期后端启动类。
  *
  * <p>所有业务时间统一按 Asia/Shanghai 处理（数据库 DATETIME 不存时区，
  * JDBC URL 的 serverTimezone=Asia/Shanghai 与 JVM 默认时区保持一致）。</p>

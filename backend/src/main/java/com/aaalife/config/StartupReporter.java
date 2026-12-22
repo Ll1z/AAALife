@@ -25,7 +25,7 @@ public class StartupReporter implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         AppProperties.Upload upload = appProperties.upload();
-        log.info("AAALife 后端启动完成 | port={} | dbUrl={} | uploadDir={} | multipartTempDir={} | "
+        log.info("半亩 后端启动完成 | port={} | dbUrl={} | uploadDir={} | multipartTempDir={} | "
                         + "imageMaxBytes={} | videoMaxBytes={} | maxBatchCount={} | smtpEnabled={} | "
                         + "cookieSecure={} | accessTtlSeconds={} | refreshTtlSeconds={} | corsOrigins={} | logFile={}",
                 environment.getProperty("server.port"),

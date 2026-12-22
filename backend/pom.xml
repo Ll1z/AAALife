@@ -15,7 +15,7 @@
     <artifactId>aaalife-backend</artifactId>
     <version>1.0.0</version>
     <name>aaalife-backend</name>
-    <description>AAALife 多媒体实时分享 Web 应用 · 第 1 期后端</description>
+    <description>半亩 多媒体实时分享 Web 应用 · 第 1 期后端</description>
 
     <properties>
         <java.version>17</java.version>

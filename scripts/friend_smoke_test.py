@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-AAALife 第 2 期 好友体系 API 独立验收脚本
+半亩 第 2 期 好友体系 API 独立验收脚本
 ============================================
 
 覆盖：
@@ -651,7 +651,7 @@ def cleanup(ctx, keep: bool):
 # --------------------------------------------------------------------------- main
 def main():
     global BASE, LOG_PATH
-    parser = argparse.ArgumentParser(description="AAALife 第 2 期 好友体系 API 验收脚本")
+    parser = argparse.ArgumentParser(description="半亩 第 2 期 好友体系 API 验收脚本")
     parser.add_argument("--base-url", default=os.environ.get("API_BASE", "http://127.0.0.1:8080"))
     parser.add_argument("--log", default=os.environ.get("BACKEND_LOG", str(ROOT / "backend" / "logs" / "aaalife-backend.log")))
     parser.add_argument("--keep", action="store_true", help="保留测试数据（默认自动清理）")
@@ -675,7 +675,7 @@ def main():
     ctx = {"run": run, "emails": set(), "user_ids": set(), "prefix": "Fr"}
     guest = Client("guest")
     ctx["guest"] = guest
-    print(f"AAALife 第 2 期 好友 API 验收开始：base={BASE} log={LOG_PATH} run={run}")
+    print(f"半亩 第 2 期 好友 API 验收开始：base={BASE} log={LOG_PATH} run={run}")
     failed = False
     error_text = ""
     try:

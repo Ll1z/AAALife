@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife · 部署校验（只读为主；--admin-check 可选做一次管理员登录）
+# 半亩 · 部署校验（只读为主；--admin-check 可选做一次管理员登录）
 # 默认：容器健康 + DB 表/行数/管理员/业务账号 + 数据目录/上传权限 + DB 备份现状
 #       + 公网 HTTP(S)：SPA 200、/api/meta/upload-rules、/admin/login、uploads 404、
 #         未登录 /api/admin/me 401、安全响应头、HTTP→HTTPS 跳转。
@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 usage() {
     cat <<'EOF'
-AAALife 部署校验（失败退出 1；所有检查项打印 [ OK ] / [FAIL] / [WARN]）
+半亩 部署校验（失败退出 1；所有检查项打印 [ OK ] / [FAIL] / [WARN]）
 
 用法：
   sudo ./deploy/verify.sh [选项]

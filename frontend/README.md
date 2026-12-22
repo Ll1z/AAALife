@@ -1,4 +1,4 @@
-# AAALife · 拾光集 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）
+# 半亩 · 拾光集 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）
 
 > **开源仓库说明**：本仓库不包含 `.npmrc` 的本机缓存配置（原 `cache=F:/AAALife-dev/npm-cache` 已随 `.npmrc` 一起 gitignore）；克隆后 `npm install` 使用默认缓存即可，本机可用 `npm_config_cache` 环境变量覆盖。下文出现的 F 盘路径均为本机实测环境示例。
 

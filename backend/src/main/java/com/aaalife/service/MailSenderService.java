@@ -48,10 +48,10 @@ public class MailSenderService {
                 message.setFrom(from);
             }
             message.setTo(to);
-            message.setSubject("AAALife " + purposeText + "验证码");
+            message.setSubject("半亩 " + purposeText + "验证码");
             long minutes = Math.max(1, ttlSeconds / 60);
             message.setText("您好：\n\n"
-                    + "您正在进行 AAALife " + purposeText + "操作，验证码为：" + code + "\n"
+                    + "您正在进行 半亩 " + purposeText + "操作，验证码为：" + code + "\n"
                     + "验证码 " + minutes + " 分钟内有效且仅可使用一次，请勿泄露给他人。\n"
                     + "如非本人操作，请忽略本邮件。\n");
             sender.send(message);

@@ -2,7 +2,7 @@
   "name": "aaalife-frontend",
   "version": "1.0.0",
   "private": true,
-  "description": "AAALife 拾光集 · 第 1 期多媒体实时分享 Web 应用前端",
+  "description": "半亩 拾光集 · 第 1 期多媒体实时分享 Web 应用前端",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",

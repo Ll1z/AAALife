@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife · 整站迁移包导出（工程 + 数据，可整体搬到新服务器）
+# 半亩 · 整站迁移包导出（工程 + 数据，可整体搬到新服务器）
 # 产物：deploy/backups/aaalife-migration-<UTC>.tar.gz + .sha256（chmod 600）
 # 内容：backup.sql.gz + uploads.tar.gz + source.tar.gz + manifest.json + RESTORE.txt
 #       [+ config/.env.production + config/Caddyfile（--with-config）]
@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 usage() {
     cat <<'EOF'
-AAALife 整站迁移包导出（工程源码 + 数据库 + 上传文件；用于整体搬到新服务器/新机器）
+半亩 整站迁移包导出（工程源码 + 数据库 + 上传文件；用于整体搬到新服务器/新机器）
 
 用法：
   sudo ./deploy/down.sh --app-only          # 1) 先停 web/backend（db 保留用于 dump）

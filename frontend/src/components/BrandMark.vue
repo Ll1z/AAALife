@@ -13,7 +13,7 @@ const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     :height="size"
     viewBox="0 0 48 48"
     role="img"
-    aria-label="AAALife 拾光集"
+    aria-label="半亩 拾光集"
   >
     <defs>
       <linearGradient :id="`bm-bg-${uid}`" x1="0" y1="0" x2="1" y2="1">

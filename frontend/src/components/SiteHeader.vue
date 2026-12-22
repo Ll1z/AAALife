@@ -49,10 +49,10 @@ function onCommand(command: string | number | object): void {
   <div class="site-header-wrap" :class="{ 'is-scrolled': scrolled }">
     <div class="container">
       <header class="site-header">
-        <RouterLink to="/" class="brand" aria-label="AAALife 拾光集 · 返回首页">
+        <RouterLink to="/" class="brand" aria-label="半亩 拾光集 · 返回首页">
           <BrandMark :size="38" />
           <span class="brand__text">
-            <span class="brand__name">AAALife</span>
+            <span class="brand__name">半亩</span>
             <span class="brand__tag">拾光集</span>
           </span>
         </RouterLink>

@@ -1,5 +1,5 @@
 # ============================================================================
-# AAALife 第 1 期后端配置
+# 半亩 第 1 期后端配置
 # - 所有敏感/环境相关配置从仓库根目录 .env 加载（spring.config.import）
 # - 下面所有 ${UPPER_CASE:default} 占位符同时兼容“真实环境变量”和“.env 导入属性”
 #   （.env 是 UPPER_SNAKE_CASE，Spring 的 relaxed binding 不会自动映射到

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""AAALife 部署层静态校验器（仅 Python 标准库；可在没有 Docker 的开发机/CI 运行）
+"""半亩 部署层静态校验器（仅 Python 标准库；可在没有 Docker 的开发机/CI 运行）
 
 为什么需要它：
   本项目的开发机没有 Docker/PyYAML。本脚本内置一个「YAML 块式子集解析器」来解析
@@ -241,7 +241,7 @@ def read(path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="AAALife 部署层静态校验（无需 Docker）")
+    ap = argparse.ArgumentParser(description="半亩 部署层静态校验（无需 Docker）")
     ap.add_argument("--bash", default=None, help="bash 可执行文件（默认 PATH 中 bash；用于 bash -n）")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()

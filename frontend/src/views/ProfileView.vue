@@ -149,7 +149,7 @@ async function loadProfile(options: { syncFriend?: boolean } = {}): Promise<void
     const data = await getUserProfile(target)
     if (seq !== profileSeq || target !== username.value) return
     profile.value = data
-    document.title = `${data.nickname || data.username} 的拾光主页 · AAALife`
+    document.title = `${data.nickname || data.username} 的拾光主页 · 半亩`
     // 资料就绪后再决定是否加载好友状态（仅登录用户查看他人主页；本人 / 游客不请求）
     if (options.syncFriend !== false) syncFriendStatusForProfile(data)
   } catch (error) {
@@ -159,8 +159,8 @@ async function loadProfile(options: { syncFriend?: boolean } = {}): Promise<void
     resetFriendState()
     document.title =
       profileError.value.kind === 'not-found'
-        ? '主页不存在 · AAALife 拾光集'
-        : '主页加载失败 · AAALife 拾光集'
+        ? '主页不存在 · 半亩 拾光集'
+        : '主页加载失败 · 半亩 拾光集'
   } finally {
     if (seq === profileSeq) profileLoading.value = false
   }
@@ -206,7 +206,7 @@ async function loadMedia(): Promise<void> {
       // 主页用户不存在：以主页级 404 状态呈现
       profile.value = null
       profileError.value = { kind: 'not-found', message: apiError.message || '用户不存在' }
-      document.title = '主页不存在 · AAALife 拾光集'
+      document.title = '主页不存在 · 半亩 拾光集'
     } else {
       listError.value = apiError.message || '素材列表加载失败，请稍后重试'
     }
@@ -568,7 +568,7 @@ function handleUserSaved(user: UserPrivateVO): void {
       avatarUrl: user.avatarUrl,
     }
   }
-  document.title = `${user.nickname || user.username} 的拾光主页 · AAALife`
+  document.title = `${user.nickname || user.username} 的拾光主页 · 半亩`
 }
 
 async function handleAvatarFile(file: File): Promise<void> {

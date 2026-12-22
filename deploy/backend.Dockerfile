@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # ============================================================================
-# AAALife 后端镜像（多阶段）：
+# 半亩 后端镜像（多阶段）：
 #   stage build   : maven:3.9-eclipse-temurin-17 → mvn -DskipTests package
 #   stage runtime : eclipse-temurin:17-jre-jammy → 仅 JRE + jar，非 root（UID 10001）
 #

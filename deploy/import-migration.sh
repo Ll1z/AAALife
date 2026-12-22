@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife · 新服务器恢复 / 同机恢复（整站迁移包或日常备份包）
+# 半亩 · 新服务器恢复 / 同机恢复（整站迁移包或日常备份包）
 # 流程：校验归档/checksums → 配置检查 → 源码还原 → 启动 db → 导入 DB → 还原 uploads
 #       → 行数/上传数核对 → 启动 backend/web → verify.sh
 # 安全：默认拒绝覆盖任何已有数据（需 --force；--force 会先自动生成 pre-restore 备份）。
@@ -18,7 +18,7 @@ fi
 
 usage() {
     cat <<'EOF'
-AAALife 迁移包/备份包恢复（新机部署、灾难恢复、同机回滚）
+半亩 迁移包/备份包恢复（新机部署、灾难恢复、同机回滚）
 
 用法：
   sudo ./deploy/import-migration.sh --archive /path/aaalife-migration-<UTC>.tar.gz [选项]

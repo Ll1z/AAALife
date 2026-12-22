@@ -142,17 +142,17 @@ onBeforeUnmount(clearLockTimer)
     <main class="admin-login__shell">
       <!-- 左：管理员入口说明 -->
       <section class="admin-login__intro" aria-label="管理员入口说明">
-        <RouterLink :to="{ name: 'admin-login' }" class="admin-login__brand" aria-label="AAALife 拾光集 · 管理台">
+        <RouterLink :to="{ name: 'admin-login' }" class="admin-login__brand" aria-label="半亩 拾光集 · 管理台">
           <span class="admin-login__seal" aria-hidden="true">拾</span>
           <span class="admin-login__brand-text">
-            <span class="admin-login__brand-name">AAALife <i>拾光集</i></span>
+            <span class="admin-login__brand-name">半亩 <i>拾光集</i></span>
             <span class="admin-login__brand-sub">OPS CONSOLE · 管理台</span>
           </span>
         </RouterLink>
 
         <p class="admin-eyebrow">ADMINISTRATOR ACCESS · 只读审计台</p>
         <h1 class="admin-login__hero-title">
-          <span>AAALife 拾光集</span>
+          <span>半亩 拾光集</span>
           <em>管理员入口</em>
         </h1>
         <p class="admin-login__lead">

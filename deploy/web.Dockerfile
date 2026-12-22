@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # ============================================================================
-# AAALife 前端 + 网关镜像（多阶段）：
+# 半亩 前端 + 网关镜像（多阶段）：
 #   stage build : node:22-alpine → npm ci + npm run build → /app/dist
 #   stage final : caddy:2-alpine → dist 放 /srv，Caddyfile 烘焙到 /etc/caddy/Caddyfile
 #

@@ -7,7 +7,7 @@ import BrandMark from './BrandMark.vue'
     <div class="container site-footer__inner">
       <div class="site-footer__brand">
         <BrandMark :size="26" />
-        <span class="site-footer__name">AAALife <em>拾光集</em></span>
+        <span class="site-footer__name">半亩 <em>拾光集</em></span>
         <span class="site-footer__dot" aria-hidden="true">·</span>
         <span class="site-footer__line">把日常，收进一册温柔里</span>
       </div>

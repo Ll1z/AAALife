@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-AAALife 第 1 期 · 独立浏览器 E2E 验收（Playwright / Chromium）
+半亩 第 1 期 · 独立浏览器 E2E 验收（Playwright / Chromium）
 ===============================================================
 
 从干净数据库出发，走真实前端（Vite dev + 真实后端 + MySQL + 日志取码）：
@@ -758,7 +758,7 @@ def main():
     emails = [state["owner_email"], state["friend_email"], state["stranger_email"]]
     usernames = [state["owner_user"], state["friend_user"], state["stranger_user"]]
 
-    print(f"AAALife 浏览器 E2E 开始：WEB={WEB} API={API} run={run}")
+    print(f"半亩 浏览器 E2E 开始：WEB={WEB} API={API} run={run}")
     failed = False
     err_text = ""
     try:

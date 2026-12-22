@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-AAALife 第 2 期 · 独立浏览器 E2E 验收（Playwright / Chromium）
+半亩 第 2 期 · 独立浏览器 E2E 验收（Playwright / Chromium）
 ==============================================================
 
 真实前端（Vite dev + 真实后端 8080 + MySQL + 日志取码）验证好友体系：
@@ -590,7 +590,7 @@ def run_suite(br, state):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AAALife 第 2 期好友体系浏览器 E2E")
+    parser = argparse.ArgumentParser(description="半亩 第 2 期好友体系浏览器 E2E")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--report", default=str(ROOT / "test-results" / "e2e-friends-report.json"))
     args = parser.parse_args()
@@ -609,7 +609,7 @@ def main():
     emails = [state["a_email"], state["b_email"], state["c_email"]]
     usernames = [state["a_user"], state["b_user"], state["c_user"]]
 
-    print(f"AAALife 第 2 期好友浏览器 E2E 开始：WEB={WEB} API={API} run={run}", flush=True)
+    print(f"半亩 第 2 期好友浏览器 E2E 开始：WEB={WEB} API={API} run={run}", flush=True)
     failed = False
     err_text = ""
     try:

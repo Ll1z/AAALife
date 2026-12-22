@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife · 查看容器日志（只读）
+# 半亩 · 查看容器日志（只读）
 # 用法：./deploy/logs.sh [--tail N] [--no-follow] [service...]
 #   service 可选 db / backend / web；不写 = 全部（带前缀）
 # ============================================================================
@@ -11,7 +11,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 usage() {
     cat <<'EOF'
-AAALife 日志查看（只读，默认跟随即滚动）
+半亩 日志查看（只读，默认跟随即滚动）
 用法：
   sudo ./deploy/logs.sh                      全部服务（带 service 前缀），最近 200 行并跟随
   sudo ./deploy/logs.sh backend              仅后端，最近 200 行并跟随

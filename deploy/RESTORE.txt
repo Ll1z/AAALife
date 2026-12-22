@@ -1,4 +1,4 @@
-AAALife 整站迁移包 · 恢复速查（RESTORE.txt）
+半亩 整站迁移包 · 恢复速查（RESTORE.txt）
 ================================================================
 本包内含：数据库 dump（backup.sql.gz）、上传文件（uploads.tar.gz）、
 源码（source.tar.gz，仅迁移包）、manifest.json（sha256/行数）、

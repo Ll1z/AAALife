@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife · 日常备份（不停服；默认不含配置）
+# 半亩 · 日常备份（不停服；默认不含配置）
 # 产物：deploy/backups/aaalife-backup-<UTC>.tar.gz + .sha256（chmod 600）
 # 内容：backup.sql.gz（mysqldump 逻辑备份）、uploads.tar.gz（deploy/data/uploads）、
 #       manifest.json（时间/提交/表行数/uploads 统计/sha256/appVersion）、RESTORE.txt；
@@ -16,7 +16,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 usage() {
     cat <<'EOF'
-AAALife 日常备份（在线；默认不含配置；只写 deploy/backups/，不修改业务数据）
+半亩 日常备份（在线；默认不含配置；只写 deploy/backups/，不修改业务数据）
 
 用法：
   sudo ./deploy/backup.sh [选项]

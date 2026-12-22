@@ -1,5 +1,5 @@
 # ============================================================================
-# AAALife · 定期备份 / 异地同步示例（cron + systemd timer 二选一，不是自动安装）
+# 半亩 · 定期备份 / 异地同步示例（cron + systemd timer 二选一，不是自动安装）
 # ----------------------------------------------------------------------------
 # 重要：
 #   * 本机备份 ≠ 异地备份！服务器过期、欠费、被回收、磁盘损坏会连同 deploy/backups 一起消失。
@@ -43,7 +43,7 @@
 # 查看：systemctl list-timers aaalife-backup.timer；journalctl -u aaalife-backup.service -n 50
 # ----------------------------------------------------------------------------
 # [Unit]
-# Description=AAALife daily backup (Docker deploy)
+# Description=半亩 daily backup (Docker deploy)
 # After=docker.service network-online.target
 # Wants=network-online.target
 #
@@ -62,7 +62,7 @@
 #
 # --- /etc/systemd/system/aaalife-backup.timer ---
 # [Unit]
-# Description=Run AAALife backup daily
+# Description=Run 半亩 backup daily
 #
 # [Timer]
 # OnCalendar=*-*-* 03:15:00

@@ -29,10 +29,10 @@ withDefaults(
           <div class="showcase-grain" aria-hidden="true"></div>
 
           <div class="showcase-top">
-            <RouterLink to="/" class="showcase-brand" aria-label="AAALife 拾光集">
+            <RouterLink to="/" class="showcase-brand" aria-label="半亩 拾光集">
               <BrandMark :size="40" />
               <span class="showcase-brand__text">
-                <span class="showcase-brand__name">AAALife</span>
+                <span class="showcase-brand__name">半亩</span>
                 <span class="showcase-brand__tag">拾光集</span>
               </span>
             </RouterLink>
@@ -89,7 +89,7 @@ withDefaults(
           <div class="auth-panel__inner">
             <slot />
           </div>
-          <p class="auth-panel__note">AAALife 拾光集 · 轻量、私密，只与重要的人分享</p>
+          <p class="auth-panel__note">半亩 拾光集 · 轻量、私密，只与重要的人分享</p>
         </main>
       </div>
     </div>

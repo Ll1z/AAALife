@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife · 停止服务
+# 半亩 · 停止服务
 #   ./down.sh              停止并移除容器/网络（deploy/data、deploy/backups 全部保留）
 #   ./down.sh --app-only   只停 web/backend，保留 db —— 迁移导出前「停写」用
 # 详见 docs/14-部署与迁移.md「迁移导出」「回滚」。
@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 usage() {
     cat <<'EOF'
-AAALife 停服（不会删除任何数据；不要用 docker compose down -v）
+半亩 停服（不会删除任何数据；不要用 docker compose down -v）
 
 用法：
   sudo ./deploy/down.sh            停止并移除本项目的容器与网络（bind 数据全部保留）

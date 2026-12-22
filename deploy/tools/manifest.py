@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""AAALife 部署脚本 · 备份/迁移包 manifest、源码归档与安全解包工具（仅 Python 标准库）
+"""半亩 部署脚本 · 备份/迁移包 manifest、源码归档与安全解包工具（仅 Python 标准库）
 
 子命令（由 deploy/*.sh 调用；也可单独运行 --help）：
   project-info   --repo DIR [--json]        读取 appVersion（backend/pom.xml）+ git commit/branch/dirty
@@ -784,7 +784,7 @@ def cmd_tar_stats(args):
 # CLI
 # ---------------------------------------------------------------------------
 def build_parser():
-    p = argparse.ArgumentParser(description="AAALife 备份/迁移 manifest 与解包工具")
+    p = argparse.ArgumentParser(description="半亩 备份/迁移 manifest 与解包工具")
     sub = p.add_subparsers(dest="cmd")
 
     sp = sub.add_parser("project-info")

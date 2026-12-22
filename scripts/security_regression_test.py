@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-AAALife 第 1 期 · 安全整改回归测试
+半亩 第 1 期 · 安全整改回归测试
 ====================================
 
 对应独立安全审查（test-results/security-review.md）：

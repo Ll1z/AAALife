@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# AAALife 部署工具 · 本机无 Docker 自测（临时目录；不触碰真实数据/服务/Docker）
+# 半亩 部署工具 · 本机无 Docker 自测（临时目录；不触碰真实数据/服务/Docker）
 # 覆盖：envtool 解析/校验、manifest 生成/篡改检测、source-archive 排除规则、
 #       安全解包（拒绝 .. / 符号链接）、uploads 统计与解包、保留策略清理等。
 # 运行：bash deploy/tools/selftest.sh   （Git Bash / Linux 均可；全部 fixture 写在 deploy/backups/.selftest-*）

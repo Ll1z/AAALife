@@ -303,7 +303,7 @@ async function handleRegister(): Promise<void> {
       password: registerForm.password,
       emailCode: registerForm.emailCode.trim(),
     })
-    ElMessage.success(`欢迎加入 AAALife，${user.nickname || user.username}`)
+    ElMessage.success(`欢迎加入 半亩，${user.nickname || user.username}`)
     const redirect = resolveSafeRedirect(route.query.redirect)
     await router.replace(redirect ?? { name: 'profile', params: { username: user.username } })
   } catch (error) {

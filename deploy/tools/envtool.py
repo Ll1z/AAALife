@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""AAALife 部署脚本 · 环境文件工具（仅 Python 标准库，Python 3.8+）
+"""半亩 部署脚本 · 环境文件工具（仅 Python 标准库，Python 3.8+）
 
 用法（由 deploy/lib/common.sh 与各 *.sh 调用）：
   envtool.py validate ENV_FILE              校验 deploy/.env.production（占位符/密钥/端口/HTTPS/CORS/SMTP/上传限额…）

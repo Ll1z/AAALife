@@ -72,10 +72,10 @@ async function handleLogout(): Promise<void> {
     <a class="admin-skip" href="#admin-main">跳到管理台主要内容</a>
 
     <aside class="admin-sidebar" aria-label="管理台侧栏">
-      <RouterLink :to="{ name: 'admin-overview' }" class="admin-brand" aria-label="AAALife 管理台首页">
+      <RouterLink :to="{ name: 'admin-overview' }" class="admin-brand" aria-label="半亩 管理台首页">
         <span class="admin-brand__seal" aria-hidden="true">拾</span>
         <span class="admin-brand__text">
-          <span class="admin-brand__name">AAALife</span>
+          <span class="admin-brand__name">半亩</span>
           <span class="admin-brand__sub">管理台 · OPS CONSOLE</span>
         </span>
       </RouterLink>
@@ -140,7 +140,7 @@ async function handleLogout(): Promise<void> {
       <header class="admin-topbar">
         <nav class="admin-breadcrumb" aria-label="面包屑">
           <RouterLink :to="{ name: 'admin-overview' }" class="admin-breadcrumb__root">
-            AAALife 管理台
+            半亩 管理台
           </RouterLink>
           <span class="admin-breadcrumb__sep" aria-hidden="true">/</span>
           <span class="admin-breadcrumb__current" aria-current="page">{{ currentTitle }}</span>
@@ -161,7 +161,7 @@ async function handleLogout(): Promise<void> {
       </main>
 
       <footer class="admin-main-footer">
-        <span>AAALife 管理台 · 只读审计视图 · 第 3 期</span>
+        <span>半亩 管理台 · 只读审计视图 · 第 3 期</span>
         <span>仅限管理员 · 不具备修改 / 删除用户、素材或好友关系的权限</span>
       </footer>
     </div>

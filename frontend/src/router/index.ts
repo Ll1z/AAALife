@@ -172,8 +172,8 @@ router.afterEach((to) => {
   if (to.name === 'profile') return
   const title = typeof to.meta.title === 'string' ? to.meta.title : ''
   if (isAdmin) {
-    document.title = title ? `${title} · AAALife 管理台` : 'AAALife 管理台'
+    document.title = title ? `${title} · 半亩 管理台` : '半亩 管理台'
     return
   }
-  document.title = title ? `${title} · AAALife 拾光集` : 'AAALife · 拾光集'
+  document.title = title ? `${title} · 半亩 拾光集` : '半亩 · 拾光集'
 })

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-AAALife 第 3 期 · 管理员后台独立浏览器 E2E（Playwright / Chromium）
+半亩 第 3 期 · 管理员后台独立浏览器 E2E（Playwright / Chromium）
 ====================================================================
 
 真实前端（Vite 5173）+ 真实后端（8080）+ MySQL + 日志取码：
@@ -293,7 +293,7 @@ def admin_login(page, username: str = ADMIN_USERNAME, password: str = ADMIN_PASS
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AAALife 第 3 期管理员后台浏览器 E2E")
+    parser = argparse.ArgumentParser(description="半亩 第 3 期管理员后台浏览器 E2E")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--report", default=str(ROOT / "test-results" / "e2e-admin-report.json"))
     args = parser.parse_args()
@@ -309,7 +309,7 @@ def main():
 
     failed = False
     err_text = ""
-    print(f"AAALife 第 3 期 管理台浏览器 E2E 开始：WEB={WEB} API={API} run={run}", flush=True)
+    print(f"半亩 第 3 期 管理台浏览器 E2E 开始：WEB={WEB} API={API} run={run}", flush=True)
     try:
         if not ADMIN_PASSWORD:
             raise TestFailure(".env 缺少 ADMIN_PASSWORD")
