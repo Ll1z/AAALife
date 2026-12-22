@@ -9,11 +9,15 @@ import {
   Refresh,
   VideoPlay,
   View,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 import type { MediaVO, Visibility } from '@/types/api'
 import {
   MEDIA_TYPE_LABEL,
   VISIBILITY_OPTIONS,
+  isMediaReady,
+  mediaProcessLabel,
+  mediaProcessStatus,
   visibilityMeta,
 } from '@/utils/media'
 import { formatDateDot, formatFileSize } from '@/utils/format'
@@ -42,6 +46,20 @@ const isVideo = computed(() => props.media.mediaType === 'VIDEO')
 const typeLabel = computed(() => MEDIA_TYPE_LABEL[props.media.mediaType] ?? '素材')
 const currentVisibility = computed(() => visibilityMeta(props.media.visibility) ?? VISIBILITY_OPTIONS[0]!)
 
+/* ---------------------- 第 4 期 · 异步处理状态 ---------------------- */
+
+/** 旧后端 / legacy 无 processStatus 时按 READY 处理，保持旧行为 */
+const processStatus = computed(() => mediaProcessStatus(props.media))
+const isReady = computed(() => isMediaReady(props.media))
+const isFailed = computed(() => processStatus.value === 'FAILED')
+const processLabel = computed(() => mediaProcessLabel(processStatus.value))
+/** 处理中（PENDING / PROCESSING）不可预览 / 播放 / 下载；FAILED 同样不可用，但可编辑 / 删除 */
+const previewDisabled = computed(() => props.busy || !isReady.value)
+const processHint = computed(() => {
+  if (isFailed.value) return '可删除后重新上传'
+  return isVideo.value ? '正在转码，稍后可见' : '正在压缩，稍后可见'
+})
+
 const videoEl = ref<HTMLVideoElement | null>(null)
 const playing = ref(false)
 
@@ -58,7 +76,7 @@ const streamSrc = computed(() => {
 })
 
 watch(
-  () => [props.media.id, props.media.streamUrl],
+  () => [props.media.id, props.media.streamUrl, processStatus.value],
   () => {
     mediaFailed.value = false
     reloadTick.value = 0
@@ -98,7 +116,7 @@ function canHoverPreview(): boolean {
 let hoverToken = 0
 
 function onStageEnter(): void {
-  if (!isVideo.value || mediaFailed.value || props.busy) return
+  if (!isVideo.value || !isReady.value || mediaFailed.value || props.busy) return
   if (playing.value) return
   const el = videoEl.value
   if (!el) return
@@ -135,9 +153,17 @@ function onStageLeave(): void {
 }
 
 function handlePreview(): void {
+  // 非 READY（处理中 / 处理失败）禁止预览、播放；状态由覆盖层说明
+  if (!isReady.value) return
   // 打开预览前先暂停卡片内的悬停预览，避免弹窗下方继续播放/发声
   if (isVideo.value) onStageLeave()
   emit('preview', props.media)
+}
+
+function handleDownload(): void {
+  // 非 READY 下载会被后端 40930 / 40931 拒绝，前端直接禁用入口
+  if (!isReady.value) return
+  emit('download', props.media)
 }
 
 function handleVisibilityCommand(command: string | number | object): void {
@@ -148,11 +174,17 @@ function handleVisibilityCommand(command: string | number | object): void {
 </script>
 
 <template>
-  <article class="media-card" :class="{ 'is-busy': busy }" :aria-label="`${typeLabel}：${media.title}`">
+  <article
+    class="media-card"
+    :class="{ 'is-busy': busy, 'is-processing': !isReady, 'is-failed': isFailed }"
+    :aria-label="`${typeLabel}：${media.title}`"
+    :data-process-status="processStatus"
+    :data-media-id="media.id"
+  >
     <div class="media-card__stage" @mouseenter="onStageEnter" @mouseleave="onStageLeave">
-      <!-- 图片：同源 Cookie 鉴权，lazy 加载 -->
+      <!-- 图片：同源 Cookie 鉴权，lazy 加载；非 READY 不请求 stream（后端会 40930 / 40931） -->
       <img
-        v-if="!isVideo"
+        v-if="isReady && !isVideo"
         :key="`img-${media.id}-${reloadTick}`"
         class="media-card__visual"
         :src="streamSrc"
@@ -164,7 +196,7 @@ function handleVisibilityCommand(command: string | number | object): void {
 
       <!-- 视频：preload=metadata 展示首帧；点击打开带 controls 的预览弹窗 -->
       <video
-        v-else
+        v-else-if="isReady"
         :key="`video-${media.id}-${reloadTick}`"
         ref="videoEl"
         class="media-card__visual"
@@ -186,9 +218,26 @@ function handleVisibilityCommand(command: string | number | object): void {
         type="button"
         class="media-card__hit"
         :aria-label="`预览${typeLabel}：${media.title}`"
-        :disabled="busy"
+        :disabled="previewDisabled"
+        :title="isReady ? undefined : processLabel"
         @click="handlePreview"
       ></button>
+
+      <!-- 第 4 期 · 异步处理状态覆盖层（仅非 READY 出现；READY 卡片保持既有视觉不变） -->
+      <div
+        v-if="!isReady"
+        class="media-process"
+        :class="isFailed ? 'is-failed' : 'is-processing'"
+        role="status"
+      >
+        <span v-if="isFailed" class="media-process__icon" aria-hidden="true">
+          <el-icon><WarningFilled /></el-icon>
+        </span>
+        <span v-else class="media-process__spinner" aria-hidden="true"></span>
+        <p class="media-process__title">{{ isFailed ? '处理失败' : '处理中…' }}</p>
+        <p class="media-process__desc">{{ processHint }}</p>
+        <p v-if="isFailed" class="media-process__extra">这份素材暂时无法预览 / 下载，可删除后重新上传</p>
+      </div>
 
       <!-- 顶部玻璃徽标 -->
       <div class="media-card__badges">
@@ -239,9 +288,9 @@ function handleVisibilityCommand(command: string | number | object): void {
         {{ typeLabel }}
       </span>
 
-      <!-- 视频播放标识 -->
+      <!-- 视频播放标识（非 READY 不显示，避免暗示可播放） -->
       <span
-        v-if="isVideo && !mediaFailed"
+        v-if="isVideo && isReady && !mediaFailed"
         class="play-badge"
         :class="{ 'is-playing': playing }"
         aria-hidden="true"
@@ -271,9 +320,9 @@ function handleVisibilityCommand(command: string | number | object): void {
         <button
           type="button"
           class="icon-btn"
-          :disabled="busy"
+          :disabled="previewDisabled"
           :aria-label="`预览 ${media.title}`"
-          title="预览"
+          :title="isReady ? '预览' : isFailed ? '处理失败，暂不可预览' : '处理中，暂不可预览'"
           @click="handlePreview"
         >
           <el-icon><View /></el-icon>
@@ -281,10 +330,10 @@ function handleVisibilityCommand(command: string | number | object): void {
         <button
           type="button"
           class="icon-btn"
-          :disabled="busy"
+          :disabled="previewDisabled"
           :aria-label="`下载 ${media.originalName || media.title}`"
-          title="下载原文件"
-          @click="emit('download', media)"
+          :title="isReady ? '下载原文件' : isFailed ? '处理失败，暂不可下载' : '处理中，暂不可下载'"
+          @click="handleDownload"
         >
           <el-icon><Download /></el-icon>
         </button>
@@ -403,6 +452,88 @@ function handleVisibilityCommand(command: string | number | object): void {
 
 .media-card__hit:disabled {
   cursor: default;
+}
+
+/* ---------------- 第 4 期 · 处理中 / 处理失败覆盖层 ---------------- */
+
+.media-process {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px 16px;
+  text-align: center;
+  pointer-events: none;
+  background:
+    radial-gradient(240px 180px at 50% 38%, rgba(255, 252, 247, 0.7), transparent 74%),
+    linear-gradient(155deg, #f4ecde 0%, #eadcc8 100%);
+  color: var(--ink-soft);
+}
+
+.media-process.is-failed {
+  background:
+    radial-gradient(240px 180px at 50% 38%, rgba(255, 248, 245, 0.72), transparent 74%),
+    linear-gradient(155deg, #f4e7e0 0%, #ecd8cd 100%);
+}
+
+.media-process__spinner {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(198, 95, 62, 0.22);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+
+.media-process__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(198, 95, 62, 0.28);
+  background: rgba(255, 252, 247, 0.72);
+  color: var(--accent-strong);
+  font-size: 22px;
+}
+
+.media-process__title {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.media-process.is-failed .media-process__title {
+  color: #9c4a2e;
+}
+
+.media-process__desc {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.media-process__extra {
+  max-width: 190px;
+  margin-top: 1px;
+  font-size: 10px;
+  line-height: 1.65;
+  color: var(--muted-light);
+}
+
+.media-card.is-processing:hover {
+  transform: none;
+}
+
+.media-card.is-processing .media-card__stage::after {
+  opacity: 0.35;
 }
 
 .media-card__badges {

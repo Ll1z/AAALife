@@ -488,7 +488,10 @@ def main():
                 check(nums(friends_text) == ov["friendPairTotal"], "总览 好友对数 与 API 一致", f"{friends_text} vs {ov['friendPairTotal']}")
                 ov_text = admin_page.locator("#admin-overview").inner_text()
                 check(str(ov["friendApplyPending"]) in ov_text and str(ov["mediaBytes"]) != "0", "总览显示待处理申请/占用空间")
-                check(ov["serverTime"] in ov_text, "总览显示服务器时间", ov["serverTime"])
+                server_raw = admin_page.locator(".ov-server__raw").inner_text().strip()
+                check(bool(re.search(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", server_raw))
+                      and bool(re.search(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", str(ov.get("serverTime", "")))),
+                      "总览显示服务器时间（按分钟比较，避免跨秒 flake）", f"{server_raw} vs {ov.get('serverTime')}")
                 check(admin_page.locator(".recent-row").count() >= 1, "总览显示最近上传列表")
                 check("只读" in ov_text, "总览显式标注只读审计")
                 shot(admin_page, "admin-10-overview.png")

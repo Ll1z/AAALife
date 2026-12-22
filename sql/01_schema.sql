@@ -10,6 +10,10 @@
 --   friend_apply            好友申请表（申请、撤销、同意、拒绝）
 --   friend_relation         好友关系表（双向关系存两行，事务写入）
 --
+-- 第 4 期：media 增加异步压缩/转码流水线字段（process_status / original_size / width / height /
+--   duration_ms / process_error / processed_at / process_started_at）。新库直接执行本脚本即可；
+--   旧库请执行 sql/03_phase4_media_processing.sql 增量迁移。
+--
 -- 说明：
 --   1. 第 1 期实际启用 user / user_refresh_token / email_verification_code / media；
 --      friend_apply、friend_relation 在第 1 期仅建表，权限判断已读取 friend_relation，
@@ -123,6 +127,14 @@ CREATE TABLE IF NOT EXISTS `media` (
   `mime_type`     VARCHAR(100)    NOT NULL COMMENT '服务端校验通过后的标准 MIME 类型',
   `file_size`     BIGINT UNSIGNED NOT NULL COMMENT '文件大小（字节）',
   `visibility`    ENUM('PUBLIC','FRIENDS','PRIVATE') NOT NULL COMMENT '可见范围：PUBLIC公开；FRIENDS仅好友可见；PRIVATE仅自己可见',
+  `process_status` ENUM('PENDING','PROCESSING','READY','FAILED') NOT NULL DEFAULT 'READY' COMMENT '第 4 期处理状态：PENDING待处理；PROCESSING处理中；READY可访问；FAILED处理失败（旧数据默认 READY）',
+  `original_size` BIGINT UNSIGNED DEFAULT NULL COMMENT '上传原始文件大小（字节）；压缩/转码后 file_size 为新大小，此处保留原大小',
+  `width`         INT UNSIGNED DEFAULT NULL COMMENT '处理后媒体宽度（像素）；图片由 identify 获取，视频由 ffprobe 获取',
+  `height`        INT UNSIGNED DEFAULT NULL COMMENT '处理后媒体高度（像素）',
+  `duration_ms`   BIGINT UNSIGNED DEFAULT NULL COMMENT '视频时长（毫秒）；图片为 NULL',
+  `process_error` VARCHAR(255) DEFAULT NULL COMMENT '处理失败时给用户/管理员看的简短安全文案（不暴露 stderr/路径）',
+  `processed_at`  DATETIME DEFAULT NULL COMMENT '处理完成/失败时间',
+  `process_started_at` DATETIME DEFAULT NULL COMMENT 'worker 开始处理时间（用于诊断/启动恢复）',
   `created_at`    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上传时间（列表按此排序）',
   `updated_at`    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后修改时间（权限/标题/描述变更）',
   PRIMARY KEY (`id`),
@@ -131,6 +143,7 @@ CREATE TABLE IF NOT EXISTS `media` (
   KEY `idx_media_user_visibility_created` (`user_id`, `visibility`, `created_at`),
   KEY `idx_media_user_type_created` (`user_id`, `media_type`, `created_at`),
   KEY `idx_media_created` (`created_at`),
+  KEY `idx_media_process` (`process_status`, `id`),
   CONSTRAINT `fk_media_user`
     FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT
 ) ENGINE = InnoDB

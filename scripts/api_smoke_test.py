@@ -293,8 +293,9 @@ def suite(ctx):
         str(rules),
     )
     check(rules["videoExtensions"] == ["mp4", "webm"], "上传规则：视频扩展名白名单一致")
-    check(rules["imageMaxBytes"] == 52428800, "上传规则：图片上限 50MiB", str(rules["imageMaxBytes"]))
-    check(rules["videoMaxBytes"] == int(env("VIDEO_MAX_BYTES", "2147483648")), "上传规则：视频上限与配置一致")
+    img_limit = int(env("IMAGE_MAX_BYTES", "20971520"))
+    check(rules["imageMaxBytes"] == img_limit, "上传规则：图片上限与配置一致", str(rules["imageMaxBytes"]))
+    check(rules["videoMaxBytes"] == int(env("VIDEO_MAX_BYTES", "1073741824")), "上传规则：视频上限与配置一致")
     check(rules["maxBatchCount"] == 20, "上传规则：批量上限 20")
     expect(guest.get("/api/users/me"), "游客 GET /api/users/me → 40100", 401, 40100)
     expect(guest.get("/api/users/qa_no_such_user_" + ctx["run"]), "不存在的主页 → 40401", 404, 40401)
@@ -685,12 +686,12 @@ def suite(ctx):
     check(injected_media["owner"]["id"] == owner_id, "上传归属由登录用户决定（忽略传入 user_id）")
     expect(owner.delete(f"/api/media/{injected_media['id']}"), "清理归属测试图", 200, 0)
 
-    # 3.2 大文件 51 MiB 图片 → 41300
+    # 3.2 超过图片上限（IMAGE_MAX_BYTES，默认 20MiB）→ 41300
     if ctx["large_upload"]:
-        huge = b"\x89PNG\r\n\x1a\n" + b"\x00" * (52428800 + 1 - 8)
+        huge = b"\x89PNG\r\n\x1a\n" + b"\x00" * (int(env("IMAGE_MAX_BYTES", "20971520")) + 1 - 8)
         expect(
             upload_file(owner, "huge.png", content=huge, mime="image/png", visibility="PUBLIC", timeout=300),
-            "图片超过 50MiB → 41300",
+            "图片超过上限 → 41300",
             413,
             41300,
         )

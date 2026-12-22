@@ -1,0 +1,10 @@
+[Unit]
+Description=Banmu local traffic meter (proc/net/dev -> /opt/banmu/state/traffic.json)
+Documentation=file:/opt/banmu/source/deploy/native/README.md
+
+[Service]
+Type=oneshot
+User=root
+Nice=10
+ExecStart=/usr/bin/python3 /opt/banmu/ops/traffic_meter.py
+TimeoutStartSec=30

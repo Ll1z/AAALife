@@ -464,7 +464,7 @@ async function main() {
   // ========================================================================== M-01
   section('M-01 · multipart 延迟解析 + 容器硬上限：匿名 24MiB 在 401 前不落盘；正常上传不受影响');
   const rules = await api('GET', '/api/meta/upload-rules');
-  check('upload-rules 仍按 .env 返回业务上限', rules.status === 200 && rules.data?.data?.imageMaxBytes === Number(env.IMAGE_MAX_BYTES || 52428800) && rules.data?.data?.videoMaxBytes === Number(env.VIDEO_MAX_BYTES || 2147483648), brief(rules));
+  check('upload-rules 仍按 .env 返回业务上限', rules.status === 200 && rules.data?.data?.imageMaxBytes === Number(env.IMAGE_MAX_BYTES || 20971520) && rules.data?.data?.videoMaxBytes === Number(env.VIDEO_MAX_BYTES || 1073741824), brief(rules));
   const twentyFourMiB = 24 * 1024 * 1024;
   const bigAnon = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(twentyFourMiB - 8, 0x41)]);
   for (const [label, target] of [['/api/users/me/avatar', '/api/users/me/avatar'], ['/api/media', '/api/media']]) {

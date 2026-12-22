@@ -3,16 +3,21 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
+  ArrowRight,
   Back,
   Connection,
   DataBoard,
   Lock,
+  Monitor,
   Picture,
   SwitchButton,
   User,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
 import { useAdminStore } from '@/stores/admin'
+import { useAdminSystem } from '@/composables/useAdminSystem'
+import { alertLevelClass, alertLevelLabel } from '@/utils/adminSystem'
 import UserAvatar from '@/components/UserAvatar.vue'
 
 /**
@@ -35,6 +40,7 @@ const navItems: NavItem[] = [
   { name: 'admin-users', label: '用户', caption: '用户总览', icon: User },
   { name: 'admin-media', label: '素材', caption: '全部素材', icon: Picture },
   { name: 'admin-friends', label: '好友', caption: '好友管理', icon: Connection },
+  { name: 'admin-system', label: '服务器', caption: '服务器资源', icon: Monitor },
 ]
 
 const pageTitles: Record<string, string> = {
@@ -42,11 +48,22 @@ const pageTitles: Record<string, string> = {
   'admin-users': '用户总览',
   'admin-media': '全部素材',
   'admin-friends': '好友管理',
+  'admin-system': '服务器资源',
   'admin-not-found': '页面不存在',
 }
 
 const currentTitle = computed(() => pageTitles[String(route.name ?? '')] ?? '管理台')
 const loggingOut = ref(false)
+
+/**
+ * 第 4 期 · 全局资源告警条（仅 AdminLayout 内的管理页；/admin/login 不使用本布局，不会显示）。
+ * 与 /admin/system 页面共享同一份数据与轮询（30s）；失败静默，不阻塞任何页面。
+ */
+const { data: systemData } = useAdminSystem()
+const systemAlerts = computed(() => {
+  const list = systemData.value?.alerts
+  return Array.isArray(list) ? list : []
+})
 
 function isActive(name: string): boolean {
   return route.name === name
@@ -153,6 +170,44 @@ async function handleLogout(): Promise<void> {
       </header>
 
       <main id="admin-main" class="admin-main" tabindex="-1">
+        <!-- 第 4 期 · 全局资源告警条：仅在 /api/admin/system 返回 alerts 时出现，静默失败 -->
+        <div
+          v-if="systemAlerts.length > 0"
+          class="admin-alert-banner"
+          role="status"
+          aria-live="polite"
+          aria-label="服务器资源告警"
+          :data-alert-count="systemAlerts.length"
+        >
+          <span class="admin-alert-banner__icon" aria-hidden="true">
+            <el-icon><WarningFilled /></el-icon>
+          </span>
+          <div class="admin-alert-banner__body">
+            <p class="admin-alert-banner__eyebrow">
+              资源告警 · RESOURCE ALERT
+              <span class="admin-alert-banner__count">{{ systemAlerts.length }} 条</span>
+            </p>
+            <ul class="admin-alert-banner__list">
+              <li
+                v-for="alert in systemAlerts"
+                :key="`${alert.key}-${alert.level}`"
+                class="admin-alert-banner__item"
+                :class="alertLevelClass(alert.level)"
+                :data-alert-key="alert.key"
+                :data-alert-level="alert.level"
+              >
+                <span class="admin-alert-banner__level">{{ alertLevelLabel(alert.level) }}</span>
+                <strong class="admin-alert-banner__title">{{ alert.title }}</strong>
+                <span class="admin-alert-banner__msg">{{ alert.message }}</span>
+              </li>
+            </ul>
+          </div>
+          <RouterLink :to="{ name: 'admin-system' }" class="admin-alert-banner__link">
+            查看服务器资源
+            <el-icon><ArrowRight /></el-icon>
+          </RouterLink>
+        </div>
+
         <RouterView v-slot="{ Component: PageComponent, route: childRoute }">
           <Transition name="admin-page" mode="out-in">
             <component :is="PageComponent" :key="String(childRoute.name ?? childRoute.path)" />
@@ -161,7 +216,7 @@ async function handleLogout(): Promise<void> {
       </main>
 
       <footer class="admin-main-footer">
-        <span>半亩 管理台 · 只读审计视图 · 第 3 期</span>
+        <span>半亩 管理台 · 只读审计视图 · 第 4 期</span>
         <span>仅限管理员 · 不具备修改 / 删除用户、素材或好友关系的权限</span>
       </footer>
     </div>
@@ -530,6 +585,152 @@ async function handleLogout(): Promise<void> {
   color: var(--adm-gold);
 }
 
+/* ---------------- 第 4 期 · 全局资源告警条 ---------------- */
+
+.admin-alert-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(227, 146, 132, 0.34);
+  background:
+    radial-gradient(520px 180px at 0% 0%, rgba(227, 146, 132, 0.16), transparent 72%),
+    linear-gradient(120deg, rgba(58, 35, 27, 0.92) 0%, rgba(34, 27, 21, 0.95) 100%);
+  box-shadow: 0 18px 38px -28px rgba(0, 0, 0, 0.9);
+  color: var(--adm-text-soft);
+  animation: admin-alert-in 0.28s var(--ease-out) both;
+}
+
+.admin-alert-banner__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(227, 146, 132, 0.36);
+  background: rgba(227, 146, 132, 0.12);
+  color: var(--adm-danger);
+  font-size: 17px;
+}
+
+.admin-alert-banner__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-alert-banner__eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  color: #e7b4a8;
+}
+
+.admin-alert-banner__count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 146, 132, 0.34);
+  background: rgba(227, 146, 132, 0.12);
+  letter-spacing: 0.04em;
+  font-size: 9px;
+}
+
+.admin-alert-banner__list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.admin-alert-banner__item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+.admin-alert-banner__level {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: var(--adm-gold-wash);
+  border: 1px solid rgba(216, 173, 106, 0.32);
+  color: var(--adm-gold-strong);
+}
+
+.admin-alert-banner__item.is-critical .admin-alert-banner__level {
+  background: rgba(227, 146, 132, 0.14);
+  border-color: rgba(227, 146, 132, 0.4);
+  color: #f2b9ae;
+}
+
+.admin-alert-banner__title {
+  font-weight: 700;
+  color: var(--adm-text);
+}
+
+.admin-alert-banner__msg {
+  color: var(--adm-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.admin-alert-banner__link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: center;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(227, 146, 132, 0.28);
+  color: #efc0b5;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.admin-alert-banner__link:hover {
+  background: rgba(227, 146, 132, 0.12);
+  border-color: rgba(227, 146, 132, 0.5);
+  color: #ffe3dc;
+}
+
+.admin-alert-banner__link .el-icon {
+  font-size: 10px;
+}
+
+@keyframes admin-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .admin-main {
   flex: 1;
   width: 100%;
@@ -704,6 +905,27 @@ async function handleLogout(): Promise<void> {
   .admin-main-footer {
     padding: 10px 16px 20px;
     font-size: 8.5px;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-alert-banner {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    margin-bottom: 14px;
+    padding: 10px 11px;
+    border-radius: 14px;
+  }
+
+  .admin-alert-banner__icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    font-size: 15px;
+  }
+
+  .admin-alert-banner__link {
+    margin-left: 38px;
   }
 }
 

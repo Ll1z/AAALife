@@ -1,0 +1,12 @@
+[Unit]
+Description=Banmu traffic meter timer (every minute)
+Documentation=file:/opt/banmu/source/deploy/native/README.md
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=10s
+Persistent=false
+Unit=banmu-traffic.service
+
+[Install]
+WantedBy=timers.target

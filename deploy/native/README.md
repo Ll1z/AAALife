@@ -79,9 +79,18 @@ journalctl -u banmu-backup.service -n 20 --no-pager
 - 执行：`/usr/local/bin/banmu-ops backup --with-config --keep-count 7 --keep-days 14`；保留最近 7 份 / 14 天；`Persistent=true`（停机后会补跑）。
 - **同盘自动备份 ≠ 异地备份**：服务器丢失/回收时一起没；仍需定期下载或接 COS/OBS。详见 docs/18 §6。
 
+## 流量计量（第 4 期）
+
+`banmu-traffic.timer` 每分钟运行 `traffic_meter.py`：读 `/proc/net/dev` 所有非 lo 接口 tx 字节，写
+`/opt/banmu/state/traffic.json`（周期、配额、已用/剩余、百分比、measuredAt；644，无敏感信息）。
+周期默认 `2026-12-22T13:00:00+08:00 → 2027-01-23T00:00:00+08:00`、配额 100GiB；到期按同周期时长自动滚动；重启计数器回退按当前值续算。
+**本地近似**（SSH/备份下载等也计入，首轮若开机晚于周期开始则计入开机以来），实际以华为云控制台为准；后端 `/api/admin/system` 读取此文件。 
+环境变量：`TRAFFIC_STATE_FILE`、`TRAFFIC_QUOTA_BYTES`、`TRAFFIC_CYCLE_START/END`；阈值 `STORAGE_WARN_PERCENT/STORAGE_CRITICAL_PERCENT/TRAFFIC_WARN_PERCENT/TRAFFIC_CRITICAL_PERCENT`、`ALERT_EMAIL`、`ALERT_COOLDOWN_MINUTES`、`ALERT_CHECK_INTERVAL_MS`。 
+查看：`systemctl list-timers banmu-traffic.timer`、`cat /opt/banmu/state/traffic.json`、`journalctl -u banmu-traffic.service -n 20`。
+
 ## 已验证 / 未验证
 
-- ✅ 已实测：备份生成；迁移生成；`verify`（sha256/manifest/安全路径）；**沙箱恢复**（临时 DB `banmu_restore_test` + 临时 app-dir，`--skip-config --no-start`）导入成功、非空拒绝覆盖守卫生效、生产未受影响；线上生产冒烟 23/23（见 docs/17）；`banmu-backup.timer` 已启用并手动触发成功（见 docs/18 §6）。
+- ✅ 已实测：备份生成；迁移生成；`verify`（sha256/manifest/安全路径）；**沙箱恢复**（临时 DB `banmu_restore_test` + 临时 app-dir，`--skip-config --no-start`）导入成功、非空拒绝覆盖守卫生效、生产未受影响；线上生产冒烟 23/23（见 docs/17）；`banmu-backup.timer` 已启用并手动触发成功；`banmu-traffic.timer` 每分钟写 `/opt/banmu/state/traffic.json`；第 4 期生产实测见 docs/20。
 - ⚠️ **未做完整生产 restore 演练**：不在运行中的线上直接覆盖；建议首次迁移前在临时 VM/新机演练一次（`verify-restore` + restore + 页面验收）。`restore` 的 `--force` 自动 pre-restore 路径建议演练验证。
 - ⚠️ 原生部署不在 `deploy/tools/validate_deploy.py` 的 Docker 校验范围；本目录脚本以服务器实测为准。Docker 迁移 runbook 的未验证边界仍适用 docs/14。
 

@@ -1,17 +1,27 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import {
   ArrowLeft,
   ArrowRight,
   Close,
   Download,
   Refresh,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 import type { MediaVO } from '@/types/api'
+import { getMediaDetail } from '@/api/media'
+import { toApiError } from '@/api/http'
 import { triggerDownload } from '@/utils/download'
 import { formatDateTimeCN, formatFileSize } from '@/utils/format'
-import { visibilityMeta } from '@/utils/media'
+import {
+  isMediaReady,
+  mediaProcessErrorKind,
+  mediaProcessErrorMessage,
+  mediaProcessStatus,
+  visibilityMeta,
+} from '@/utils/media'
 import UserAvatar from './UserAvatar.vue'
 import VisibilityIcon from './VisibilityIcon.vue'
 
@@ -30,6 +40,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   (event: 'update:modelValue', value: boolean): void
   (event: 'navigate', mediaId: number): void
+  /** 第 4 期：探测到 40930 / 40931（素材处理状态已变化），通知父级刷新列表 */
+  (event: 'stale'): void
 }>()
 
 const route = useRoute()
@@ -64,6 +76,73 @@ const streamSrc = computed(() => {
 
 const mediaFailed = computed(() => (isVideo.value ? videoFailed.value : imageFailed.value))
 
+/* ---------------------- 第 4 期 · 处理状态 / 40930 / 40931 友好提示 ---------------------- */
+
+/** 预览打开时发现 / 探测到的处理中或失败状态 */
+const processConflict = ref<'processing' | 'failed' | null>(null)
+const checkingStatus = ref(false)
+
+const blockKind = computed<'processing' | 'failed' | null>(() => {
+  if (processConflict.value) return processConflict.value
+  if (!props.media) return null
+  if (isMediaReady(props.media)) return null
+  return mediaProcessStatus(props.media) === 'FAILED' ? 'failed' : 'processing'
+})
+const blockTitle = computed(() =>
+  blockKind.value === 'failed' ? '素材处理失败' : '素材正在处理中',
+)
+const blockDesc = computed(() =>
+  blockKind.value === 'failed'
+    ? '素材处理失败，请删除后重新上传。'
+    : '素材正在处理中，请稍后再试；处理完成后重新打开预览即可。',
+)
+
+/**
+ * 媒体加载失败时，用详情接口判断是否 40930 / 40931：
+ * 429 之外的错误交给原有「加载失败」兜底；命中处理状态则显示友好提示并通知父级刷新列表。
+ */
+async function probeProcessState(): Promise<void> {
+  const current = props.media
+  if (!current || checkingStatus.value) return
+  checkingStatus.value = true
+  try {
+    const detail = await getMediaDetail(current.id)
+    if (props.media?.id !== current.id) return
+    if (!isMediaReady(detail)) {
+      processConflict.value = mediaProcessStatus(detail) === 'FAILED' ? 'failed' : 'processing'
+      emit('stale')
+    }
+  } catch (error) {
+    if (props.media?.id !== current.id) return
+    const apiError = toApiError(error)
+    const kind = mediaProcessErrorKind(apiError.code, apiError.message)
+    if (kind) {
+      processConflict.value = kind
+      emit('stale')
+    }
+  } finally {
+    if (props.media?.id === current.id) checkingStatus.value = false
+  }
+}
+
+function handleMediaError(): void {
+  if (isVideo.value) videoFailed.value = true
+  else imageFailed.value = true
+  void probeProcessState()
+}
+
+function retryProcess(): void {
+  processConflict.value = null
+  imageFailed.value = false
+  videoFailed.value = false
+  reloadTick.value += 1
+  emit('stale')
+  // 若媒体仍是 READY 但刚刚是瞬时错误：直接重试加载；若父级刷新后仍非 READY 会继续走状态提示
+  if (props.media && isMediaReady(props.media)) {
+    void probeProcessState()
+  }
+}
+
 function pauseVideo(): void {
   const el = videoEl.value
   if (el && !el.paused) {
@@ -88,6 +167,7 @@ watch(
       imageFailed.value = false
       videoFailed.value = false
       reloadTick.value = 0
+      processConflict.value = null
     } else {
       pauseVideo()
     }
@@ -100,10 +180,27 @@ watch(
     imageFailed.value = false
     videoFailed.value = false
     reloadTick.value = 0
+    processConflict.value = null
+    checkingStatus.value = false
     pauseVideo()
     void nextTick(() => {
       panelScroll.value?.scrollTo({ top: 0 })
     })
+  },
+)
+
+// 父级轮询刷新后：素材从处理中 / 失败变为 READY 时，清除冲突并重新加载媒体
+watch(
+  () => props.media?.processStatus,
+  (status) => {
+    if (status === undefined || status === 'READY') {
+      processConflict.value = null
+      if (imageFailed.value || videoFailed.value) {
+        imageFailed.value = false
+        videoFailed.value = false
+        reloadTick.value += 1
+      }
+    }
   },
 )
 
@@ -156,6 +253,15 @@ onBeforeUnmount(() => {
 
 function handleDownload(): void {
   if (!props.media) return
+  // 非 READY（含探测到的 40930 / 40931）：不触发下载，给友好提示
+  if (blockKind.value) {
+    const message =
+      mediaProcessErrorMessage(blockKind.value === 'failed' ? 40931 : 40930) ??
+      '素材正在处理中，请稍后再试'
+    if (blockKind.value === 'failed') ElMessage.warning(message)
+    else ElMessage.info(message)
+    return
+  }
   triggerDownload(props.media)
 }
 
@@ -192,7 +298,26 @@ function goOwner(): void {
         </span>
 
         <div class="preview__media">
-          <template v-if="!mediaFailed">
+          <!-- 第 4 期：处理中 / 处理失败（40930 / 40931）友好提示；不请求 stream -->
+          <div
+            v-if="blockKind"
+            class="preview__fallback preview__process"
+            :class="`is-${blockKind}`"
+            role="alert"
+          >
+            <span class="preview__fallback-icon" aria-hidden="true">
+              <el-icon :class="{ 'preview__process-spin': blockKind === 'processing' }">
+                <component :is="blockKind === 'processing' ? Refresh : WarningFilled" />
+              </el-icon>
+            </span>
+            <p class="preview__fallback-title">{{ blockTitle }}</p>
+            <p class="preview__fallback-desc">{{ blockDesc }}</p>
+            <button type="button" class="preview__fallback-btn" @click="retryProcess">
+              重新检查
+            </button>
+          </div>
+
+          <template v-else-if="!mediaFailed">
             <video
               v-if="isVideo"
               :key="`preview-video-${media.id}-${reloadTick}`"
@@ -203,7 +328,7 @@ function goOwner(): void {
               playsinline
               preload="metadata"
               :aria-label="`视频：${media.title}`"
-              @error="videoFailed = true"
+              @error="handleMediaError"
             ></video>
             <img
               v-else
@@ -212,7 +337,7 @@ function goOwner(): void {
               :src="streamSrc"
               :alt="media.title || media.originalName || '照片预览'"
               decoding="async"
-              @error="imageFailed = true"
+              @error="handleMediaError"
             />
           </template>
 
@@ -325,11 +450,18 @@ function goOwner(): void {
             type="primary"
             size="large"
             :icon="Download"
+            :disabled="Boolean(blockKind)"
             @click="handleDownload"
           >
             下载原文件
           </el-button>
-          <p class="preview__footer-note">下载通过同源 Cookie 鉴权，是否可下载由服务端判定</p>
+          <p class="preview__footer-note">
+            {{
+              blockKind
+                ? '素材处理完成后即可下载；处理中或处理失败时服务端会拒绝下载。'
+                : '下载通过同源 Cookie 鉴权，是否可下载由服务端判定'
+            }}
+          </p>
         </div>
       </aside>
     </div>
@@ -516,6 +648,22 @@ function goOwner(): void {
 .preview__fallback-btn:hover {
   background: #ffffff;
   transform: translateY(-1px);
+}
+
+.preview__process.is-failed .preview__fallback-icon {
+  border-color: rgba(255, 185, 168, 0.34);
+  background: rgba(221, 130, 115, 0.16);
+  color: #ffc1b1;
+}
+
+.preview__process-spin {
+  animation: spin 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview__process-spin {
+    animation: none;
+  }
 }
 
 .preview__arrow {

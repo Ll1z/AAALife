@@ -1,4 +1,11 @@
-import type { MediaSort, MediaType, MediaTypeFilter, Visibility } from '@/types/api'
+import type {
+  MediaProcessStatus,
+  MediaSort,
+  MediaType,
+  MediaTypeFilter,
+  MediaVO,
+  Visibility,
+} from '@/types/api'
 
 export interface VisibilityOption {
   value: Visibility
@@ -94,5 +101,72 @@ export function mediaTypeFromExtension(
   const ext = extension.toLowerCase()
   if (imageExtensions.includes(ext)) return 'IMAGE'
   if (videoExtensions.includes(ext)) return 'VIDEO'
+  return null
+}
+
+/* ============================================================
+   第 4 期 · 媒体异步处理状态辅助函数
+   旧后端 / legacy 模式响应可能没有 processStatus：一律按 READY 兼容，旧行为不受影响。
+   ============================================================ */
+
+export function normalizeProcessStatus(value: unknown): MediaProcessStatus {
+  if (value === 'PENDING' || value === 'PROCESSING' || value === 'FAILED' || value === 'READY') {
+    return value
+  }
+  return 'READY'
+}
+
+type ProcessStatusCarrier = Pick<MediaVO, 'processStatus'> | null | undefined
+
+/** 读取素材处理状态（缺省 / 非法值 → READY） */
+export function mediaProcessStatus(media: ProcessStatusCarrier): MediaProcessStatus {
+  return normalizeProcessStatus(media?.processStatus)
+}
+
+export function isMediaReady(media: ProcessStatusCarrier): boolean {
+  return mediaProcessStatus(media) === 'READY'
+}
+
+/** PENDING / PROCESSING：上传后正在压缩或转码 */
+export function isMediaProcessing(media: ProcessStatusCarrier): boolean {
+  const status = mediaProcessStatus(media)
+  return status === 'PENDING' || status === 'PROCESSING'
+}
+
+export function isMediaFailed(media: ProcessStatusCarrier): boolean {
+  return mediaProcessStatus(media) === 'FAILED'
+}
+
+/** 列表是否需要轮询刷新（存在仍在排队 / 处理中的素材） */
+export function hasUnfinishedMedia(items: readonly ProcessStatusCarrier[]): boolean {
+  return items.some((item) => isMediaProcessing(item))
+}
+
+/** 状态短标签：处理中 / 处理失败 / 已完成 */
+export function mediaProcessLabel(status: MediaProcessStatus | string | null | undefined): string {
+  if (status === 'PENDING' || status === 'PROCESSING') return '处理中'
+  if (status === 'FAILED') return '处理失败'
+  return '已完成'
+}
+
+/** 40930 / 40931 的友好提示（详情、预览、上传或刷新遇到时使用）；其它错误返回 null */
+export function mediaProcessErrorMessage(code: number, message = ''): string | null {
+  if (code === 40930) return '素材正在处理中，请稍后再试'
+  if (code === 40931) return '素材处理失败，请删除后重新上传'
+  // 兼容后端仅返回 409 + 文案（未带业务 code）的情况
+  if (code === 409 && message.includes('处理中')) return '素材正在处理中，请稍后再试'
+  if (code === 409 && message.includes('处理失败')) return '素材处理失败，请删除后重新上传'
+  return null
+}
+
+/** 40930 → 'processing'；40931 → 'failed'；其它返回 null */
+export function mediaProcessErrorKind(
+  code: number,
+  message = '',
+): 'processing' | 'failed' | null {
+  if (code === 40930) return 'processing'
+  if (code === 40931) return 'failed'
+  if (code === 409 && message.includes('处理中')) return 'processing'
+  if (code === 409 && message.includes('处理失败')) return 'failed'
   return null
 }

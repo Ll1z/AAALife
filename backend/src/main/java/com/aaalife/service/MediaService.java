@@ -7,8 +7,10 @@ import com.aaalife.common.FileNameUtils;
 import com.aaalife.common.PageResult;
 import com.aaalife.common.TextUtils;
 import com.aaalife.common.TimeUtils;
+import com.aaalife.config.AppProperties;
 import com.aaalife.domain.Media;
 import com.aaalife.domain.MediaKind;
+import com.aaalife.domain.ProcessStatus;
 import com.aaalife.domain.User;
 import com.aaalife.domain.Visibility;
 import com.aaalife.dto.media.MediaDeleteResponse;
@@ -19,6 +21,7 @@ import com.aaalife.dto.media.UpdateMediaRequest;
 import com.aaalife.mapper.MediaMapper;
 import com.aaalife.mapper.UserMapper;
 import com.aaalife.permission.MediaPermissionService;
+import com.aaalife.permission.MediaProcessAccessPolicy;
 import com.aaalife.security.LoginUser;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -51,6 +54,8 @@ public class MediaService {
     private final FileValidator fileValidator;
     private final FileStorageService fileStorageService;
     private final UserAssembler userAssembler;
+    private final AppProperties appProperties;
+    private final SystemMonitorService systemMonitorService;
 
     /** 通过权限校验并定位到磁盘文件的素材内容描述。 */
     public record MediaContent(Media media, Path path, long size) {
@@ -60,7 +65,7 @@ public class MediaService {
 
     public MediaVO getDetail(LoginUser viewer, Long id) {
         Media media = mediaMapper.selectById(id);
-        mediaPermissionService.assertCanView(viewer, media);
+        assertContentReadable(viewer, media);
         return toVO(media);
     }
 
@@ -76,6 +81,10 @@ public class MediaService {
         LambdaQueryWrapper<Media> wrapper = new LambdaQueryWrapper<Media>()
                 .eq(Media::getUserId, owner.getId())
                 .in(Media::getVisibility, visibleNames);
+        // 第 4 期：非 owner 只看 READY；本人可见全部状态（PENDING/PROCESSING/FAILED 由前端展示占位）
+        if (MediaProcessAccessPolicy.shouldRestrictListToReady(viewer, owner.getId())) {
+            wrapper.eq(Media::getProcessStatus, ProcessStatus.READY.name());
+        }
 
         String type = query.getType() == null ? "ALL" : query.getType();
         if (!"ALL".equals(type)) {
@@ -156,6 +165,10 @@ public class MediaService {
         media.setMimeType(validated.mimeType());
         media.setFileSize(validated.size());
         media.setVisibility(visibility);
+        boolean processingEnabled = appProperties.media().processingEnabled();
+        media.setProcessStatus(processingEnabled ? ProcessStatus.PENDING : ProcessStatus.READY);
+        media.setOriginalSize(validated.size());
+        media.setProcessedAt(processingEnabled ? null : now);
         media.setCreatedAt(now);
         media.setUpdatedAt(now);
 
@@ -170,9 +183,11 @@ public class MediaService {
             }
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "素材保存失败，请稍后重试");
         }
+        systemMonitorService.invalidateUploadsUsageCache();
 
-        log.info("素材上传成功 id={} userId={} type={} size={} visibility={}", media.getId(), user.getId(),
-                media.getMediaType(), media.getFileSize(), media.getVisibility());
+        log.info("素材上传成功 id={} userId={} type={} size={} visibility={} processStatus={}", media.getId(),
+                user.getId(), media.getMediaType(), media.getFileSize(), media.getVisibility(),
+                media.getProcessStatus());
         return userAssembler.toMediaVO(media, userAssembler.toOwnerVO(user));
     }
 
@@ -184,7 +199,7 @@ public class MediaService {
      */
     public MediaContent openContent(LoginUser viewer, Long id) {
         Media media = mediaMapper.selectById(id);
-        mediaPermissionService.assertCanView(viewer, media);
+        assertContentReadable(viewer, media);
 
         Path path = fileStorageService.resolveExisting(media.getStorageKey());
         if (path == null) {
@@ -274,11 +289,21 @@ public class MediaService {
         }
         // 磁盘清理是 best-effort：失败不回滚已删除记录
         fileStorageService.deleteQuietly(media.getStorageKey());
+        systemMonitorService.invalidateUploadsUsageCache();
         log.info("素材删除成功 id={} userId={}", media.getId(), media.getUserId());
         return new MediaDeleteResponse(media.getId());
     }
 
     // ------------------------------------------------------------------ internals
+
+    /**
+     * 详情 / stream / download 的统一读取判定：先做可见性鉴权（40402/40100/40301），
+     * 再做第 4 期处理状态判定（非 owner/admin 非 READY → 40402；owner/admin → 40930/40931）。
+     */
+    private void assertContentReadable(LoginUser viewer, Media media) {
+        mediaPermissionService.assertCanView(viewer, media);
+        MediaProcessAccessPolicy.assertReadable(viewer, media);
+    }
 
     private MediaVO toVO(Media media) {
         User owner = userMapper.selectById(media.getUserId());

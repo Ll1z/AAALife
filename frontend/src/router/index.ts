@@ -88,6 +88,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '好友管理' },
       },
       {
+        path: 'system',
+        name: 'admin-system',
+        component: () => import('@/views/admin/AdminSystemView.vue'),
+        meta: { title: '服务器资源' },
+      },
+      {
         path: ':pathMatch(.*)*',
         name: 'admin-not-found',
         component: () => import('@/views/admin/AdminNotFoundView.vue'),

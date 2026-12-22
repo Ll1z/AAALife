@@ -1,4 +1,4 @@
-# 半亩 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）
+# 半亩 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台 + 第 4 期媒体处理状态 / 服务器资源）
 
 > **开源仓库说明**：本仓库不包含 `.npmrc` 的本机缓存配置（原 `cache=F:/AAALife-dev/npm-cache` 已随 `.npmrc` 一起 gitignore）；克隆后 `npm install` 使用默认缓存即可，本机可用 `npm_config_cache` 环境变量覆盖。下文出现的 F 盘路径均为本机实测环境示例。
 
@@ -9,6 +9,8 @@
 第 2 期在既有主页、素材与鉴权之上新增「好友体系」：`/friends` 好友管理页（我的好友 / 好友申请）、主页好友关系操作（加好友 / 同意 / 拒绝 / 撤销 / 删除好友）与登录用户顶部「好友」入口；好友关系决定 FRIENDS 素材是否可见，全部可见性与权限仍以后端为准。
 
 第 3 期新增**独立管理员后台**：`/admin/login` 与 `AdminLayout` 下的 `/admin`（概览）、`/admin/users`、`/admin/media`（含 PRIVATE、图片/视频预览与下载）、`/admin/friends`；深墨 / 暖金 / 纸感视觉、独立 admin store/axios/refresh/守卫，不复用普通用户会话，用户前台不提供任何管理台入口。
+
+第 4 期新增**媒体异步处理状态**与**服务器资源监控**：上传成功后素材进入 `PENDING → PROCESSING → READY / FAILED`；本人主页卡片、上传弹窗与预览按状态展示并静默轮询，非 READY 禁止预览 / 播放 / 下载（40930 / 40931 友好提示）；管理员素材页展示处理状态 chip、失败原因与轮询，非 READY 禁用预览 / 下载；管理台新增 `/admin/system`（服务器数量、基础信息、内存、磁盘、流量估算、阈值、告警）与全局告警条，导航新增「服务器」；上传大小仍由 `/api/meta/upload-rules` 驱动（视频 1 GiB 兜底，上传请求 `timeout: 0`）。
 
 ---
 
@@ -49,14 +51,14 @@ frontend/
    ├─ App.vue                # 用户前台壳（氛围/导航/页脚/修改密码弹窗）与独立管理台壳（深墨启动过渡）
    ├─ env.d.ts
    ├─ types/api.ts           # docs/02（第 1 期）与 docs/10（第 2 期好友）契约类型
-   ├─ types/admin.ts         # docs/13（第 3 期管理员）契约类型：AdminProfileVO/AuthResult/Overview/User/Media/Friend/Apply 等
+   ├─ types/admin.ts         # docs/13（第 3 期管理员）契约类型 + 第 4 期 AdminSystemVO（server/memory/storage/traffic/thresholds/alerts）
    ├─ api/
    │  ├─ http.ts             # Axios 实例、ApiError、错误归一化、401 单飞刷新 + 重试、AuthBridge
    │  ├─ auth.ts             # email-code / register / login / refresh(裸 axios) / logout / reset / change
    │  ├─ users.ts            # 资料、头像、主页、主页素材列表
    │  ├─ media.ts            # upload-rules、upload、PATCH、DELETE、详情
    │  ├─ friends.ts          # 第 2 期：好友列表/申请/关系状态、发送/同意/拒绝/撤销/删除好友
-   │  └─ admin.ts            # 第 3 期：独立 adminHttp、AdminAuthBridge、admin refresh 裸请求、认证/总览/用户/素材/好友/申请 API
+   │  └─ admin.ts            # 第 3 期：独立 adminHttp、AdminAuthBridge、admin refresh 裸请求、认证/总览/用户/素材/好友/申请 API；第 4 期 adminSystem()
    ├─ stores/
    │  ├─ index.ts            # 共享 Pinia 实例
    │  ├─ auth.ts             # 用户会话：accessToken 仅内存、initialized、单飞 refreshSession、login/register/logout/changePassword
@@ -64,11 +66,11 @@ frontend/
    ├─ router/
    │  ├─ index.ts            # history 路由；/friends requiresAuth；/admin/** 独立 requiresAdmin 守卫；标题/robots/滚动策略
    │  └─ redirect.ts         # 用户安全 redirect + 管理员安全 redirect（仅 /admin 开头且排除 /admin/login）
-   ├─ composables/           # 验证码 60s 倒计时、退出登录、修改密码弹窗单例
-   ├─ utils/                 # 时间/大小/校验/可见范围/剪贴板/下载等 + friends.ts + admin.ts（标签/样式/查询解析）+ robots.ts
+   ├─ composables/           # 验证码 60s 倒计时、退出登录、修改密码弹窗单例；第 4 期 useAdminSystem.ts（共享系统数据 + 引用计数 30s 轮询）
+   ├─ utils/                 # 时间/大小/校验/可见范围/剪贴板/下载等 + friends.ts + admin.ts（标签/样式/查询解析）+ adminSystem.ts（第 4 期监控格式化）+ robots.ts
    ├─ styles/                # tokens、base、element、auth、dialogs，以及 admin.css（第 3 期深墨/暖金管理台样式）
    ├─ layouts/
-   │  └─ AdminLayout.vue     # 第 3 期管理台独立布局：侧栏/移动端横向导航、管理员、退出、返回用户版、只读标识
+   │  └─ AdminLayout.vue     # 管理台独立布局：侧栏/移动端横向导航（第 4 期新增「服务器」）、管理员、退出、返回用户版、只读标识、全局资源告警条
    ├─ views/
    │  ├─ LoginView.vue       # 登录 / 注册双 Tab（与 ?tab=register 同步；发送验证码倒计时；字段错误）
    │  ├─ ResetPasswordView.vue # 忘记密码（RESET_PASSWORD 验证码；中性提示；成功回登录）
@@ -80,6 +82,7 @@ frontend/
    │  │  ├─ AdminUsersView.vue   # 用户总览：搜索/分页/角色徽章/查看素材→/admin/media?userId=
    │  │  ├─ AdminMediaView.vue   # 全部素材：keyword/userId/visibility/type/sort/page URL 同步、PRIVATE、预览/下载
    │  │  ├─ AdminFriendsView.vue # 好友关系 / 好友申请（?tab=applies）、状态筛选、搜索、分页、只读
+   │  │  ├─ AdminSystemView.vue  # 第 4 期服务器资源：数量/基础信息/内存/磁盘/流量/阈值/告警 + 刷新/自动刷新/错误重试
    │  │  └─ AdminNotFoundView.vue # 管理台 404（管理员布局内）
    │  ├─ NotFoundView.vue    # 404 页面
    │  └─ RootView.vue        # / 守卫重定向时的过渡
@@ -119,7 +122,8 @@ frontend/
 | `/u/:username` | 统一主页；`isSelf` + 登录态决定本人 / 他人 / 游客 UI |
 | `/friends` | 第 2 期好友管理页（需登录）：游客被守卫送往 `/login?redirect=/friends`（保留 `?tab=requests` 等 query），登录后安全回跳；「我的好友 / 好友申请」与 URL 同步 |
 | `/admin/login` | 第 3 期管理台登录（公开、无用户 SiteHeader）：已登录管理员 → 安全回跳（仅 `/admin` 开头）或 `/admin`；游客/普通用户可打开登录页；不提供注册/找回密码；40120 错误 / 42920 锁定倒计时 |
-| `/admin` | `AdminLayout` → `AdminOverviewView`（`requiresAdmin`）：游客/普通用户 → `/admin/login?redirect=/admin`；子路由 `/admin/users`、`/admin/media`、`/admin/friends`、管理台 404 |
+| `/admin` | `AdminLayout` → `AdminOverviewView`（`requiresAdmin`）：游客/普通用户 → `/admin/login?redirect=/admin`；子路由 `/admin/users`、`/admin/media`、`/admin/friends`、`/admin/system`、管理台 404 |
+| `/admin/system` | 第 4 期服务器资源（导航「服务器」）：服务器数量、基础信息、内存、磁盘、流量估算、阈值、告警；30s 自动刷新 + 手动刷新 + 错误重试；全局告警条由 `AdminLayout` 在所有管理页展示（`/admin/login` 不显示） |
 | 未匹配 | 原创 404 页：回到首页（/登录页）、返回上一页 |
 
 ### 登录 / 注册 / 重置密码
@@ -169,6 +173,24 @@ frontend/
 - **AdminMediaPreview**：只读弹窗（`role=dialog`、`aria-modal`），图片 `<img :src="streamUrl">` / 视频 `<video controls playsinline preload="metadata" :src="streamUrl">`，依赖 `admin_access_token` Cookie（Path=/api/admin）访问 `/api/admin/media/{id}/stream`；显示标题、描述、所属用户（头像/昵称/@username/邮箱，可跳该用户素材）、ID、类型/MIME、可见性、文件大小、原始文件名、上传/更新时间；「下载原文件」用 `downloadUrl`；图片/视频加载失败均有「重新加载」；遮罩/关闭按钮/Esc 关闭，打开锁 body 滚动并管理焦点；桌面两栏、移动端上下堆叠。
 - **AdminFriendsView**：两个 Tab `好友关系 / 好友申请` 与 `?tab=applies` 同步（默认关系；切回去掉 `tab`；支持刷新保持与左右方向键）；公共搜索（匹配双方用户名/昵称/邮箱）与分页同步 URL。关系：`GET /api/admin/friends`（每对仅一条去重，`userA ↔ userB` 头像/昵称/@username/邮箱 + 成为好友时间 + 关系 ID）；申请：`GET /api/admin/friend-applies`，状态筛选 `PENDING/ACCEPTED/REJECTED/CANCELLED`（全部状态可查）、显示 from → to、状态 chip（待处理/已同意/已拒绝/已撤销）、申请/更新时间；搜索、状态、分页均同步 URL 并支持刷新保持。桌面 table + ≤760 卡片；只读，无同意/拒绝/撤销/删除操作按钮；骨架/空/筛选空/错误重试。
 - **可访问性 / 响应式**：管理台全部图标按钮含 `aria-label`/`title`，Tab 使用 `role=tablist/tab/tabpanel` + `aria-selected/aria-controls`，分页按钮「上一页/下一页/第 N 页」，可编辑区域 `focus-visible` 金色描边，`aria-live` 列表状态；`prefers-reduced-motion` 关闭过渡/骨架动画；1440 / 390 / 360 宽度验证无横向溢出，移动端列表为单列卡片、筛选控件自适应；无 `v-html`、无外部资源。
+
+### 媒体处理状态与服务器资源（第 4 期）
+
+- **类型 / 接口**：`MediaVO` 末尾新增 `processStatus`（`PENDING | PROCESSING | READY | FAILED`）、`originalSize`、`width`、`height`、`durationMs`、`processedAt`；`AdminMediaVO` 另加 `processError`；`AdminSystemVO` 覆盖 `generatedAt/serverCount/server/memory/storage/traffic/thresholds/alerts`（`traffic.available=false` 时字段可为 `null/0`）。`utils/media.ts` 统一 `normalizeProcessStatus`：旧后端 / legacy 响应缺少 `processStatus` 时按 `READY` 兼容，旧 READY 行为不变。新 `adminSystem()` 走既有 `adminHttp`（独立 admin token、401 单飞 refresh、错误归一化）。
+- **本人主页（Owner）**：`MediaCard` 根节点带 `:data-process-status` 与 `:data-media-id`；仅非 READY 渲染 `.media-process` 覆盖层（`PENDING/PROCESSING` → 转圈 +「处理中…」+「正在压缩 / 正在转码，稍后可见」；`FAILED` →「处理失败」+「可删除后重新上传」）。非 READY 不请求 `stream`（`<img>/<video>` 不渲染），封面点击层、预览、下载按钮 `disabled`；编辑 / 快速改可见范围 / 删除仍可用（契约允许 PENDING/PROCESSING/FAILED 的 PATCH/DELETE）。READY 卡片保持既有 DOM / 文案 / aria-label / hover 预览不变。
+- **Owner 轮询**：仅当本人主页（`isSelf`）且当前列表存在 `PENDING/PROCESSING` 时，每 2.5s 静默刷新当前页（`loadMedia({ silent: true })`：不显示骨架、不清空列表、失败静默保留旧数据）；保留当前筛选 / 排序 / 页码 / 编辑弹窗状态；`document.hidden` 时暂停、重新可见立即补拉，离开页面或全部完成 / 失败即停止；定时器单实例 + `listLoading` 让路，避免重复请求与请求序号互抢。静默刷新换新素材对象后，已打开预览按 `media.id` 重新解析；处理完成后卡片自动切 READY 并出现图片 / 视频。
+- **预览 / 下载与 40930 / 40931**：`openPreview` / `handleDownload` 对非 READY 直接给友好提示（`素材正在处理中，请稍后再试` / `素材处理失败，请删除后重新上传`）并触发一次静默刷新。`PreviewDialog` 收到非 READY 素材时直接显示 `.preview__process` 友好状态；若列表显示 READY 但 `stream` 加载失败，则用 `GET /api/media/{id}` 详情探测 `40930/40931` → 显示「素材正在处理中 / 素材处理失败」+「重新检查」、禁用下载、`emit('stale')` 让父级静默刷新列表（其它加载失败仍走原「重新加载」兜底）。`40930/40931` 兼容按业务 `code` 判断（并兜底 409 + 文案）。
+- **上传（UploadDialog）**：大小上限全部来自 `/api/meta/upload-rules`（视频 1 GiB 自动显示与预校验；仅在规则未返回时以 1 GiB 兜底，不再硬编码 2 GiB）；`uploadMedia` 保持 `timeout: 0`（1 GB 上传不因 20s 默认超时中断）。上传响应 `processStatus` 为 PENDING/PROCESSING 时：条目显示「上传成功」+ `.upload-item__processing`「上传成功，正在压缩/转码，稍后可见」、底部提示与一次性 Toast「上传成功，正在压缩 / 转码，稍后可见（N 件）」；成功计数 / 「完成」/ 失败重试逻辑不变；legacy READY 仍显示「已上传」。`40930/40931` 失败文案同样友好化。
+- **管理员素材页（AdminMediaView）**：卡片 `:data-process-status`、`.media-process-chip`（`处理中` / `处理失败` / `已完成`；**READY 也显示「已完成」**，属契约 D 明示的新状态 chip，旧 READY E2E 已回归通过）；非 READY 不加载缩略图 / 视频占位提示（处理中 spinner、失败警告）、预览按钮禁用、下载改为 `button.media-download-btn[disabled]`（READY 仍是 `a.media-download-btn`，旧 E2E 选择器不变）；FAILED 显示 `.media-process-error`（`processError`）与「可通知用户删除后重新上传」提示（管理台仍只读，无删除/上传按钮）；处理中显示 `.media-process-note`，工具栏 `.media-toolbar-processing` 显示「处理中 N 条 · 每 2.5 秒自动刷新」。有未完成项时 2.5s 静默轮询（保留 URL 筛选 / 排序 / 页码；不可见 / 离开页面停止；全部 READY/FAILED 或只剩 FAILED 即停）；轮询不重复请求、不重复加载失败缩略图。
+- **管理员预览（AdminMediaPreview）**：仅 READY 可打开（非 READY 点击预览给 40930/40931 友好提示并静默刷新）；顶部与元信息展示 `.media-process-chip`、`处理状态`；有值时新增「原始大小（压缩/转码前）」「尺寸」「时长」「处理完成时间」「处理失败原因」行；预览 `stream` 加载失败时用 `GET /api/admin/media/{id}` 详情探测状态 → 40930/40931（或列表状态过期）显示 `.apv__process` 友好提示、禁用下载、`emit('stale')` 刷新列表；其余失败仍走原「重新加载」。
+- **`/admin/system`（AdminSystemView）**：根 `#admin-system`，`h1.admin-title` 文本「服务器资源」；深墨 / 暖金卡片布局：`.sys-card--count`（服务器数量 1 台 + 数据生成 / 最近刷新）、`.sys-card--server`（主机名/OS/内核/架构/CPU/核心/负载/运行时长/Java/版本）、`.sys-card--memory`（进度条 + 总/已用/可用 + Swap）、`.sys-card--storage`（进度条 + 总量/已用/剩余/上传目录占用/文件数 + 阈值提示）、`.sys-card--traffic`（已用/剩余/配额/周期/统计时间/来源/近似说明；`available=false` 时降级为「流量统计暂不可用」+ `data-traffic-available="false"`，不渲染误导性 0/进度条）、`.sys-card--thresholds`（4 个阈值）、`.sys-card--alerts`（`.sys-alert` 列表含等级/标题/消息/当前%/阈值/剩余，空态「当前资源状态良好」）。标题区「刷新」按钮（loading 时「刷新中…」）、「自动刷新 · 每 30 秒」提示、`.sys-auto` 呼吸点；首次加载骨架、首次失败 `AdminState` 错误重试（「重新加载」）、已有数据刷新失败保留旧数据并显示 `.sys-refresh-error` 内联「重试」；`role=progressbar` + `aria-valuenow`、`aria-live` 状态；≤1180 / ≤900 / ≤760 / ≤420 响应式，390px 无横向溢出。
+- **全局告警条 / 共享轮询**：`composables/useAdminSystem.ts` 模块级共享数据 + 引用计数订阅：`AdminLayout` 与 `/admin/system` 共用同一份数据与同一个 30s 定时器、单飞请求（同屏不重复请求）；`document.hidden` 跳过、重新可见立即刷新；管理台卸载（订阅者归零）后停表并清空（避免切换管理员后闪现旧告警）；刷新失败保留旧数据、记录 `error`，告警条静默不展示错误。`AdminLayout` 在 `#admin-main` 顶部渲染 `.admin-alert-banner`（仅 `alerts.length > 0`；`role=status`、`data-alert-count`；项 `data-alert-key` / `data-alert-level`；「查看服务器资源」链接到 `/admin/system`）；`/admin/login` 不使用该布局故不显示；非 admin 页面不请求。导航新增「服务器」`a.admin-nav__link[href="/admin/system"]`，侧栏顺序：总览 / 用户 / 素材 / 好友 / 服务器。
+- **第 4 期最终选择器（供 E2E）**：
+  - `/admin/system`：`#admin-system`、`h1.admin-title`（服务器资源）、`.sys-card--count`（含「1 台」）、`.sys-card--server` / `--memory` / `--storage` / `--traffic` / `--thresholds` / `--alerts`、`.sys-auto`（自动刷新）、`.sys-refresh-btn`（刷新）、`.sys-refresh-error` + `.sys-inline-retry`（刷新失败重试）、`.sys-alert-empty`（当前资源状态良好）、`[data-traffic-available="false"]`（流量不可用）、`.sys-alert[data-alert-key][data-alert-level]`、`.sys-meter__fill.tone-ok|tone-warn|tone-critical`、`[role="progressbar"]`。
+  - 全局告警条：`.admin-alert-banner`、`[data-alert-count]`、`.admin-alert-banner__item`（`data-alert-key` / `data-alert-level`）、`.admin-alert-banner__link`；导航 `.admin-nav__link[href="/admin/system"]`。
+  - Owner：`article.media-card[data-process-status="PENDING|PROCESSING|READY|FAILED"][data-media-id]`、`.media-process`（仅非 READY）、`.media-process__title`（处理中… / 处理失败）、`.media-card__hit`、`button[aria-label^="预览 "]` / `button[aria-label^="下载 "]`（非 READY disabled）、`.preview__process`（40930/40931 提示）、`.preview__download`（禁用）。
+  - 上传：`.upload-item__processing`（「上传成功，正在压缩/转码，稍后可见」）、`.item-status`（处理中为「上传成功」+ spinner；READY 仍「已上传」）、`.upload-footer__hint`。
+  - Admin media：`.media-admin-card[data-process-status][data-media-id]`、`.media-process-chip`（`处理中`/`处理失败`/`已完成`；`data-process-status`）、`.media-preview-btn`、`a.media-download-btn`（READY）、`button.media-download-btn[disabled]`（非 READY）、`.media-process-error`（processError）、`.media-process-note`、`.media-toolbar-processing`；预览 `.apv`、`.apv .media-process-chip`、`.apv__process`、`.apv__download[disabled]`。
 
 ### 批量上传弹窗（本人）
 
@@ -257,6 +279,12 @@ frontend/
   - `F:\AAALife-dev\tmp\fe-e2e\a3-e2e.mjs`（配合 `a3-setup.py` 建 3 主用户 + 20 填充用户 + 24 素材（含 1 视频、8 PRIVATE）+ 22 对好友 + 25 条申请（4 状态）；临时文件，不随前端交付）：**90 项显式断言全部通过** —— 游客守卫/40120/安全回跳/独立 Cookie 与内存 token、概览 API 对账/最近 5 条/只读、401 单飞 admin refresh（恰 1 次）与刷新失败重试、用户 23→20+3 分页/搜索/查看素材、素材 userId chip/PRIVATE=8/VIDEO 预览真实播放/原文件下载 sha256/OLDEST/20+4 分页/图片错误重试/预览弹窗元信息、好友关系 22→20+2、申请 25→20+5 + 4 状态筛选/搜索/刷新保持、390/360 移动端无溢出与卡片布局、普通用户守卫、假用户名 6 次→42920 倒计时禁用、管理员退出清 Cookie/重新守卫。截图 24 张 `a3-e2e-01..24` + 视觉抓图在 `F:\AAALife-dev\tmp\fe-e2e\shots-admin3\`；详见 `F:\AAALife-dev\tmp\fe-e2e\REPORT-admin3.md`。
   - `F:\AAALife-dev\tmp\fe-e2e\a3-cleanup.py`：E2E 结束清理 23 个 ad3* 用户、24 个 media、25 条申请、44 行好友关系、24 条 refresh token、3 条验证码、27 个上传文件与空目录；清理后剩余用户仅 `admin`、`L1z`，无 `ad3%` 用户（后端/数据库其他数据未触碰）。
   - **第 3 期改动后的第 1/2 期回归**：`scripts/e2e_browser_phase1.py` **89/89 通过**、`scripts/e2e_friends_phase2.py` **45/45 通过**（均重新运行，报告 `test-results/e2e-browser-report.json`、`test-results/e2e-friends-report.json`）；说明 admin 独立路由/守卫/App 外壳改造未破坏用户前台与好友体系。
+- **第 4 期前端验证（2026-12-22，本机；后端 8080 已含第 4 期接口，legacy `MEDIA_PROCESSING_ENABLED=false`）**：
+  - `npm run type-check` 通过；`npm run build` 通过（`vue-tsc --noEmit && vite build`；`AdminSystemView` 17.61 kB JS + 14.96 kB CSS、`adminSystem` 2.45 kB JS、`AdminMediaView` 16.22 kB、`AdminMediaPreview` 9.80 kB、`AdminLayout` 6.17 kB、`ProfileView` 83.61 kB；其余懒加载 chunk 保持独立）。
+  - mock Playwright（`F:\AAALife-dev\tmp\fe-e2e\p4-mock.mjs`，临时文件，不随前端交付）：**85 项断言通过**；覆盖 `/admin/system`（2 条 WARNING+CRITICAL 告警 / 无告警 / 流量不可用 / 刷新失败保留旧数据+内联重试 / 首次失败重试 / 390px 无溢出）、全局告警条、Admin 素材 4 状态 chip / 非 READY 禁用 / `processError` / 2.5s 轮询转 READY 并停止 / READY 预览 / 40930 预览提示、Owner 状态覆盖 / 禁用 / 编辑删除保留 / 2.5s 轮询并停止 / 40930 预览提示 / 390px 无溢出；截图 `F:\AAALife-dev\tmp\fe-e2e\shots-phase4\p4-01..08*.png`（共 8 张）。mock 只覆盖状态与交互路径，不能替代真实转码。
+  - 旧 E2E（legacy，本机真实后端 + Vite；`PYTHONIOENCODING=utf-8`）：`scripts/e2e_browser_phase1.py` **89/89**、`scripts/e2e_friends_phase2.py` **45/45**、`scripts/e2e_admin_phase3.py` **59/59**（脚本未改；`test-results/*.json` 已更新；无未捕获页面 JS 异常）。
+  - **旧 admin 脚本的已知 flake（非本次改动）**：`e2e_admin_phase3.py` 的 `ov["serverTime"] in ov_text` 存在秒边界问题——页面 `.ov-server__raw` 是首屏快照，测试稍后再 fetch `/api/admin/overview` 拿到的 `serverTime` 常晚 1 秒；本次多轮运行 2 次因此失败、重跑后 59/59（探针 `F:\AAALife-dev\tmp\fe-e2e\p4-overview-time.mjs` 证实）。建议 lead 设置 `$env:PYTHONIOENCODING='utf-8'`（否则 section 5 打印 `↔` 会 GBK 崩溃），并把该断言放宽为同分钟 / 允许 ±2s 或失败重试。
+  - **未验证**：`MEDIA_PROCESSING_ENABLED=true` 下真实上传 → 图片压缩 / 视频转码 → 轮询自动变 READY 的完整链路；真实流量计量文件 / 存储告警触发与告警邮件；1 GiB 大文件上传实测（仅确认规则返回 1GiB 且上传 `timeout: 0`）；`document.visibilitychange` 的真实浏览器行为（mock 仅覆盖无溢出与路径）；真实屏幕阅读器 / 跨浏览器矩阵；生产部署后 `/admin/system` 的 SPA fallback（与旧 `/admin/**` 路由一致，依赖 Nginx fallback）。
 - 说明：E2E 在本机真实后端 + 真实浏览器完成，但依赖本机账号/状态文件，未纳入 `frontend/` 交付物；`frontend/src` 中不写死任何测试账号/密码。
 
 ---
@@ -273,3 +301,4 @@ frontend/
 8. 自动测试覆盖了正常流程、错误注入（409/429/401/刷新失败/网络中断/404）与移动端视口；未做真实屏幕阅读器审计与跨浏览器矩阵测试（仅 Chromium）。
 9. **第 2 期好友体系范围**：不提供好友搜索、分组、备注、私信、拉黑或管理员管理；好友入口只能通过对方主页（`/u/:username`）或已有好友/申请卡片进入；移动端 360–390、平板 820 与桌面 1440 已验证，未做超宽屏/折叠屏专项。好友动作后的可见性刷新以服务端重新请求为准，网络差时以 Toast 与重试入口反馈。
 10. **第 3 期管理后台范围与限制**：只读，不提供用户/素材/好友关系的修改、删除、上传、管理员注册/改密/找回密码；管理员账号仅由后端 `ADMIN_*` 环境变量初始化（单一管理员）；admin 登录限流（默认同一用户名+IP 15 分钟内 5 次失败锁定 15 分钟）由后端内存实现，前端仅展示 `retryAfterSeconds` 倒计时；管理员退出会撤销该管理员全部 refresh token 并递增 `token_version`（使其他 admin 浏览器会话失效），属单管理员设计既定语义；管理台图片/视频流同用户前台一样依赖 HttpOnly Cookie，原生媒体请求 401 无法由 Axios 拦截，预览内提供「重新加载」。管理台 `/admin/**` 的 SPA history 同样需要部署 fallback；管理台页面 noindex 不等于访问控制，权限始终由后端 `@AdminApi` 强制。E2E 为 Chromium；未做真实屏幕阅读器与跨浏览器矩阵。
+11. **第 4 期媒体处理状态 / 服务器资源范围与限制**：处理状态、压缩 / 转码质量与失败原因均由后端 worker 决定，前端只按 `processStatus` / `processError` 展示并轮询（`PENDING/PROCESSING` 2.5s，`/admin/system` 30s）；`40930/40931` 在预览中通过 `GET /api/media/{id}` / `GET /api/admin/media/{id}` 详情探测（原生 `<img>/<video>` 拿不到业务码）；admin READY 卡新增「已完成」chip（契约 D 要求，旧 READY E2E 已通过）；`/admin/system` 自动刷新仅在管理台内且页面可见时运行，离开即停；流量为本地网卡计数估算，`available=false` 时页面明确降级为「流量统计暂不可用」；真实处理链路、1 GiB 上传、生产流量计量与告警邮件待 lead 在生产验证（本地只跑 legacy 回归 + mock 状态路径）；`/admin/system` 依赖 Nginx 对 `/admin/**` 的 SPA fallback（与旧管理台路由一致）；未做真实屏幕阅读器 / 跨浏览器矩阵 / 多标签页可见性联调。

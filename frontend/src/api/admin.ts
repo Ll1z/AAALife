@@ -12,6 +12,7 @@ import type {
   AdminMediaVO,
   AdminOverviewVO,
   AdminProfileVO,
+  AdminSystemVO,
   AdminUserListQuery,
   AdminUserVO,
 } from '@/types/admin'
@@ -181,6 +182,16 @@ export function adminMe(): Promise<AdminProfileVO> {
 
 export function adminOverview(): Promise<AdminOverviewVO> {
   return adminRequest<AdminOverviewVO>({ url: '/admin/overview', method: 'GET' })
+}
+
+/** 第 4 期：服务器资源 / 存储与流量告警（@AdminApi，只读，no-store） */
+export function adminSystem(): Promise<AdminSystemVO> {
+  return adminRequest<AdminSystemVO>({
+    url: '/admin/system',
+    method: 'GET',
+    timeout: 15000,
+    headers: { 'Cache-Control': 'no-cache' },
+  })
 }
 
 export function adminUsers(params: AdminUserListQuery = {}): Promise<PageResult<AdminUserVO>> {

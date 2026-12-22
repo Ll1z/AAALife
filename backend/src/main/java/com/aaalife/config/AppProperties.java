@@ -16,7 +16,9 @@ public record AppProperties(
         Upload upload,
         Email email,
         Admin admin,
-        AdminLogin adminLogin
+        AdminLogin adminLogin,
+        Media media,
+        Monitor monitor
 ) {
     public record Jwt(String secret, long accessTtlSeconds, long refreshTtlSeconds) {
     }
@@ -32,7 +34,7 @@ public record AppProperties(
     }
 
     public record Email(boolean smtpEnabled, String from, long codeTtlSeconds, long codeCooldownSeconds,
-                        int codeMaxAttempts) {
+                        int codeMaxAttempts, String feedbackEmail) {
     }
 
     public record Admin(String username, String password, String nickname, String email) {
@@ -43,5 +45,22 @@ public record AppProperties(
      * 单键默认 5 次失败、账号级（跨 IP）默认 20 次失败、窗口 900 秒、锁定 900 秒。
      */
     public record AdminLogin(int maxAttempts, int globalMaxAttempts, long windowSeconds, long lockSeconds) {
+    }
+
+    /**
+     * 第 4 期媒体压缩/转码流水线（环境变量 MEDIA_*）。
+     * processingEnabled=false 为 legacy 兼容模式：上传直接 READY，不启动 worker。
+     */
+    public record Media(boolean processingEnabled, String ffmpeg, String ffprobe, String convert,
+                        String identify, int imageMaxEdge, int videoMaxLongEdge, int videoMaxShortEdge,
+                        int videoMaxFps, int videoCrf, String videoPreset, String videoAudioBitrate,
+                        int imageJpegQuality, int imageWebpQuality, long processPollMs,
+                        int imageTimeoutSeconds, int videoTimeoutSeconds, String processTmpDir) {
+    }
+
+    /** 第 4 期服务器资源监控与存储/流量告警（环境变量 TRAFFIC_STATE_FILE / STORAGE_* / TRAFFIC_* / ALERT_*）。 */
+    public record Monitor(String trafficStateFile, double storageWarnPercent, double storageCriticalPercent,
+                          double trafficWarnPercent, double trafficCriticalPercent, String alertEmail,
+                          int alertCooldownMinutes, long alertCheckIntervalMs) {
     }
 }

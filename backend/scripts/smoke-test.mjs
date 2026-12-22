@@ -50,7 +50,8 @@ const DB = (() => {
 const UPLOAD_DIR = path.resolve(backendDir, env.UPLOAD_DIR || './uploads');
 const ACCESS_TTL = Number(env.JWT_ACCESS_TTL_SECONDS || 1800);
 const REFRESH_TTL = Number(env.JWT_REFRESH_TTL_SECONDS || 604800);
-const IMAGE_MAX = Number(env.IMAGE_MAX_BYTES || 52428800);
+// 第 4 期新默认：图片 20MiB / 视频 1GiB（仍以本地 .env 为准）
+const IMAGE_MAX = Number(env.IMAGE_MAX_BYTES || 20971520);
 const ORIGIN = (env.CORS_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)[0] || 'http://localhost:5173';
 
 // ---------------------------------------------------------------------------- tiny test harness
@@ -346,8 +347,8 @@ async function main() {
     JSON.stringify(rules.imageExtensions) === JSON.stringify(['jpg', 'jpeg', 'png', 'gif', 'webp']), JSON.stringify(rules.imageExtensions));
   check('upload-rules.videoExtensions', JSON.stringify(rules.videoExtensions) === JSON.stringify(['mp4', 'webm']));
   check('upload-rules 上限来自 .env（IMAGE/VIDEO/MAX_BATCH）',
-    rules.imageMaxBytes === Number(env.IMAGE_MAX_BYTES || 52428800)
-    && rules.videoMaxBytes === Number(env.VIDEO_MAX_BYTES || 2147483648)
+    rules.imageMaxBytes === Number(env.IMAGE_MAX_BYTES || 20971520)
+    && rules.videoMaxBytes === Number(env.VIDEO_MAX_BYTES || 1073741824)
     && rules.maxBatchCount === Number(env.MAX_BATCH_COUNT || 20),
     JSON.stringify({ imageMaxBytes: rules.imageMaxBytes, videoMaxBytes: rules.videoMaxBytes, maxBatchCount: rules.maxBatchCount }));
   check('upload-rules.accept', rules.accept === 'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm', rules.accept);
@@ -788,17 +789,17 @@ async function main() {
   check('额外素材 DB 行已删除、磁盘文件已清理', mysql(`SELECT COUNT(*) FROM media WHERE id IN (${extras.map((m) => m.id).join(',')})`) === '0'
     && extraKeys.every((key) => !fs.existsSync(path.join(UPLOAD_DIR, key))));
 
-  // 413：真实 50MiB+1 上传
+  // 413：真实 IMAGE_MAX_BYTES+1 上传（第 4 期默认 20MiB+1；以本地 .env 为准）
   section('8. 文件大小上限（41300）');
   const filesBeforeBig = listMediaFileKeys(alice.id);
   const big = Buffer.alloc(IMAGE_MAX + 1);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(big, 0);
   const tBig = Date.now();
   rr = await uploadAsAlice(uploadForm({ file: big, filename: 'too-big.png', type: 'image/png', visibility: 'PUBLIC', title: '超大图片' }));
-  checkError('图片 IMAGE_MAX_BYTES+1（50MiB+1）→ 413 / 41300', rr, 413, 41300);
+  checkError('图片 IMAGE_MAX_BYTES+1（第 4 期默认 20MiB+1）→ 413 / 41300', rr, 413, 41300);
   check('超限图片未入库、未落盘（uploads 文件集合不变）', mysql(`SELECT COUNT(*) FROM media WHERE user_id=${alice.id}`) === '5'
     && JSON.stringify(listMediaFileKeys(alice.id)) === JSON.stringify(filesBeforeBig), `${Date.now() - tBig}ms`);
-  console.log(`  (50MiB+1 上传耗时 ${Date.now() - tBig}ms)`);
+  console.log(`  (IMAGE_MAX_BYTES+1 上传耗时 ${Date.now() - tBig}ms)`);
 
   // -------------------------------------------------------------------------- 9. 列表 / 三档权限 / 矩阵
   section('9. 主页素材列表：三档可见性过滤、类型筛选、排序、分页、参数校验');

@@ -14,6 +14,7 @@ import com.aaalife.dto.admin.AdminOverviewVO;
 import com.aaalife.dto.admin.AdminPageQuery;
 import com.aaalife.dto.admin.AdminUserBriefVO;
 import com.aaalife.dto.admin.AdminUserVO;
+import com.aaalife.domain.ProcessStatus;
 import com.aaalife.mapper.AdminQueryMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -134,7 +135,14 @@ public class AdminService {
                 row.getCreatedAt(),
                 row.getUpdatedAt(),
                 "/api/admin/media/" + row.getId() + "/stream",
-                "/api/admin/media/" + row.getId() + "/download"
+                "/api/admin/media/" + row.getId() + "/download",
+                row.getProcessStatus() == null ? ProcessStatus.READY : row.getProcessStatus(),
+                row.getOriginalSize(),
+                row.getWidth(),
+                row.getHeight(),
+                row.getDurationMs(),
+                row.getProcessedAt(),
+                row.getProcessError()
         );
     }
 

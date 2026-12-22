@@ -2,6 +2,7 @@ package com.aaalife.mapper;
 
 import com.aaalife.domain.FriendApplyStatus;
 import com.aaalife.domain.MediaKind;
+import com.aaalife.domain.ProcessStatus;
 import com.aaalife.domain.Role;
 import com.aaalife.domain.Visibility;
 import lombok.Data;
@@ -131,6 +132,13 @@ public interface AdminQueryMapper {
         private String mimeType;
         private Long fileSize;
         private Visibility visibility;
+        private ProcessStatus processStatus;
+        private Long originalSize;
+        private Integer width;
+        private Integer height;
+        private Long durationMs;
+        private String processError;
+        private LocalDateTime processedAt;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;
     }
@@ -139,6 +147,9 @@ public interface AdminQueryMapper {
             + "m.media_type AS media_type, m.original_name AS original_name, m.mime_type AS mime_type, "
             + "m.file_size AS file_size, m.visibility AS visibility, m.created_at AS created_at, "
             + "m.updated_at AS updated_at, "
+            + "m.process_status AS process_status, m.original_size AS original_size, "
+            + "m.width AS width, m.height AS height, m.duration_ms AS duration_ms, "
+            + "m.process_error AS process_error, m.processed_at AS processed_at, "
             + "u.id AS owner_id, u.username AS owner_username, u.nickname AS owner_nickname, "
             + "u.email AS owner_email, u.avatar_path AS owner_avatar_path "
             + "FROM media m JOIN user u ON u.id = m.user_id ";

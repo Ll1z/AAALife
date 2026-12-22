@@ -49,6 +49,8 @@ public enum ErrorCode {
     ALREADY_FRIENDS(40911, 409, "你们已经是好友"),
     FRIEND_REQUEST_INCOMING_PENDING(40912, 409, "对方已向你发送好友申请，请前往「好友申请」处理"),
     FRIEND_APPLY_ALREADY_HANDLED(40913, 409, "好友申请已处理或已撤销"),
+    MEDIA_PROCESSING(40930, 409, "素材正在处理中，请稍后再试"),
+    MEDIA_PROCESS_FAILED(40931, 409, "素材处理失败，请删除后重新上传"),
 
     FILE_TOO_LARGE(41300, 413, "文件大小超过限制"),
     FILE_TYPE_UNSUPPORTED(41500, 415, "文件类型不支持"),

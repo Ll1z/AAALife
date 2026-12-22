@@ -1,6 +1,7 @@
 package com.aaalife.service;
 
 import com.aaalife.domain.Media;
+import com.aaalife.domain.ProcessStatus;
 import com.aaalife.domain.FriendApply;
 import com.aaalife.domain.FriendRelation;
 import com.aaalife.domain.User;
@@ -131,7 +132,13 @@ public class UserAssembler {
                 media.getCreatedAt(),
                 media.getUpdatedAt(),
                 "/api/media/" + media.getId() + "/stream",
-                "/api/media/" + media.getId() + "/download"
+                "/api/media/" + media.getId() + "/download",
+                media.getProcessStatus() == null ? ProcessStatus.READY : media.getProcessStatus(),
+                media.getOriginalSize(),
+                media.getWidth(),
+                media.getHeight(),
+                media.getDurationMs(),
+                media.getProcessedAt()
         );
     }
 

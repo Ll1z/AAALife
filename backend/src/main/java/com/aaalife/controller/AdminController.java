@@ -10,6 +10,7 @@ import com.aaalife.dto.admin.AdminMediaVO;
 import com.aaalife.dto.admin.AdminOverviewVO;
 import com.aaalife.dto.admin.AdminPageQuery;
 import com.aaalife.dto.admin.AdminProfileVO;
+import com.aaalife.dto.admin.AdminSystemVO;
 import com.aaalife.dto.admin.AdminUserVO;
 import com.aaalife.security.AdminApi;
 import com.aaalife.security.AuthContext;
@@ -18,10 +19,12 @@ import com.aaalife.service.AdminAuthService;
 import com.aaalife.service.AdminService;
 import com.aaalife.service.MediaService;
 import com.aaalife.service.MediaStreamWriter;
+import com.aaalife.service.SystemMonitorService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,6 +48,7 @@ public class AdminController {
     private final AdminService adminService;
     private final MediaService mediaService;
     private final MediaStreamWriter mediaStreamWriter;
+    private final SystemMonitorService systemMonitorService;
 
     /** 当前管理员资料（AdminProfileVO）。 */
     @GetMapping("/me")
@@ -56,6 +60,16 @@ public class AdminController {
     @GetMapping("/overview")
     public ApiResponse<AdminOverviewVO> overview() {
         return ApiResponse.ok(adminService.getOverview());
+    }
+
+    /**
+     * 第 4 期：服务器资源 + 存储/流量告警（只读；@AdminApi 由类注解保证；no-store）。
+     * 不返回磁盘路径/环境变量/密钥；无 traffic.json 时 traffic.available=false 仍 200。
+     */
+    @GetMapping("/system")
+    public ApiResponse<AdminSystemVO> system(HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return ApiResponse.ok(systemMonitorService.getSystem());
     }
 
     /** 用户总览（含管理员自己；按 created_at DESC, id DESC；keyword 匹配 username/nickname/email）。 */

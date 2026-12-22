@@ -33,6 +33,10 @@ import {
   MEDIA_FILTER_OPTIONS,
   MEDIA_SORT_OPTIONS,
   PROFILE_PAGE_SIZE,
+  hasUnfinishedMedia,
+  isMediaReady,
+  mediaProcessErrorMessage,
+  mediaProcessStatus,
   parsePageQuery,
   parseSortQuery,
   parseTypeQuery,
@@ -82,6 +86,56 @@ const galleryRef = ref<HTMLElement | null>(null)
 let profileSeq = 0
 let listSeq = 0
 
+/* ------------------------------ 第 4 期 · 处理中轮询 ------------------------------ */
+
+/** 存在 PENDING / PROCESSING 时，每 2.5 秒静默刷新当前列表页，直至全部完成 */
+const PROCESS_POLL_MS = 2500
+let processPollTimer: number | null = null
+
+// 注意：hasProcessingMedia 依赖下面的 isSelf（computed 定义顺序），在 isSelf 定义之后再声明并 watch。
+
+function stopProcessPoll(): void {
+  if (processPollTimer !== null) {
+    window.clearTimeout(processPollTimer)
+    processPollTimer = null
+  }
+}
+
+function scheduleProcessPoll(): void {
+  if (processPollTimer !== null) return
+  if (!hasProcessingMedia.value) return
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  processPollTimer = window.setTimeout(() => {
+    processPollTimer = null
+    void runProcessPoll()
+  }, PROCESS_POLL_MS)
+}
+
+async function runProcessPoll(): Promise<void> {
+  // 页面不可见 / 已离开 / 没有未完成项：停止轮询
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  if (!hasProcessingMedia.value) return
+  // 有非静默加载（筛选 / 翻页）在进行：让那次请求完成，稍后再轮询，避免抢占结果
+  if (listLoading.value) {
+    scheduleProcessPoll()
+    return
+  }
+  await loadMedia({ silent: true })
+  // 轮询结果落地后：若仍有未完成项，继续下一轮；否则 watch(hasProcessingMedia) 会停止
+  scheduleProcessPoll()
+}
+
+function onVisibilityChange(): void {
+  if (typeof document === 'undefined') return
+  if (document.visibilityState === 'hidden') {
+    stopProcessPoll()
+    return
+  }
+  if (hasProcessingMedia.value) {
+    void runProcessPoll()
+  }
+}
+
 /** 正在改可见范围 / 删除的素材 id（避免重复操作） */
 const busyIds = reactive(new Set<number>())
 
@@ -118,6 +172,18 @@ const isSelf = computed(
     auth.user?.id === profile.value?.id,
 )
 const isGuest = computed(() => !auth.isAuthenticated)
+
+/* ------------------------------ 第 4 期 · 处理中轮询触发 ------------------------------ */
+
+/** 仅本人主页且当前列表存在 PENDING / PROCESSING 时轮询；依赖 isSelf，故放在 isSelf 之后 */
+const hasProcessingMedia = computed(
+  () => isSelf.value && hasUnfinishedMedia(items.value),
+)
+
+watch(hasProcessingMedia, (needs) => {
+  if (needs) scheduleProcessPoll()
+  else stopProcessPoll()
+})
 
 /* ------------------------------ 头像上传 ------------------------------ */
 
@@ -166,12 +232,20 @@ async function loadProfile(options: { syncFriend?: boolean } = {}): Promise<void
   }
 }
 
-async function loadMedia(): Promise<void> {
+/**
+ * 加载当前页素材列表。
+ * silent=true 用于处理中轮询：不显示骨架、不清空当前列表、失败静默（保留旧数据，下轮重试），
+ * 且保留当前筛选 / 排序 / 页码 / 编辑弹窗状态。
+ */
+async function loadMedia(options: { silent?: boolean } = {}): Promise<void> {
+  const silent = options.silent === true
   const seq = ++listSeq
   const target = username.value
   const requestedPage = activePage.value
-  listLoading.value = true
-  listError.value = ''
+  if (!silent) {
+    listLoading.value = true
+    listError.value = ''
+  }
   try {
     // 后端已经按当前身份过滤可见素材；前端不再按 visibility 做二次过滤
     const result = await getUserMedia(target, {
@@ -199,8 +273,11 @@ async function loadMedia(): Promise<void> {
     items.value = list
     total.value = nextTotal
     totalPages.value = nextTotalPages
+    listError.value = ''
   } catch (error) {
     if (seq !== listSeq || target !== username.value) return
+    // 轮询失败不打断当前列表 / 编辑状态，保留旧数据等待下一轮
+    if (silent) return
     const apiError = toApiError(error)
     if (apiError.code === 40401) {
       // 主页用户不存在：以主页级 404 状态呈现
@@ -214,6 +291,7 @@ async function loadMedia(): Promise<void> {
     total.value = 0
     totalPages.value = 0
   } finally {
+    // 轮询可能接替了一次尚未完成的非静默加载：同样负责收尾 loading 标志
     if (seq === listSeq) listLoading.value = false
   }
 }
@@ -598,6 +676,17 @@ async function handleAvatarFile(file: File): Promise<void> {
 /* ------------------------------ 素材操作 ------------------------------ */
 
 function openPreview(media: MediaVO): void {
+  // 非 READY 禁止预览：给友好提示并触发一次静默刷新（可能刚好处理完成）
+  if (!isMediaReady(media)) {
+    const kind = mediaProcessStatus(media) === 'FAILED' ? 'failed' : 'processing'
+    const message =
+      mediaProcessErrorMessage(kind === 'failed' ? 40931 : 40930) ??
+      '素材正在处理中，请稍后再试'
+    if (kind === 'failed') ElMessage.warning(message)
+    else ElMessage.info(message)
+    if (isSelf.value) void loadMedia({ silent: true })
+    return
+  }
   previewId.value = media.id
 }
 
@@ -606,10 +695,32 @@ function onPreviewVisibility(value: boolean): void {
 }
 
 function onPreviewNavigate(id: number): void {
-  if (items.value.some((item) => item.id === id)) previewId.value = id
+  const target = items.value.find((item) => item.id === id)
+  if (!target) return
+  if (!isMediaReady(target)) {
+    openPreview(target)
+    return
+  }
+  previewId.value = id
+}
+
+/** 预览弹窗探测到 40930 / 40931（素材状态已变化）：静默刷新列表，让卡片状态追上服务端 */
+function handlePreviewStale(): void {
+  void loadMedia({ silent: true })
 }
 
 function handleDownload(media: MediaVO): void {
+  // 防御：非 READY 不允许下载（后端也会返回 40930 / 40931）
+  if (!isMediaReady(media)) {
+    const kind = mediaProcessStatus(media) === 'FAILED' ? 'failed' : 'processing'
+    const message =
+      mediaProcessErrorMessage(kind === 'failed' ? 40931 : 40930) ??
+      '素材正在处理中，请稍后再试'
+    if (kind === 'failed') ElMessage.warning(message)
+    else ElMessage.info(message)
+    if (isSelf.value) void loadMedia({ silent: true })
+    return
+  }
   triggerDownload(media)
 }
 
@@ -710,6 +821,7 @@ async function handleUploaded(): Promise<void> {
 /* ------------------------------ 生命周期 ------------------------------ */
 
 onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibilityChange)
   void loadProfile()
   void loadMedia()
 })
@@ -721,6 +833,9 @@ onBeforeUnmount(() => {
   friendSeq += 1
   friendAction.value = null
   previewId.value = null
+  // 第 4 期：离开页面立即停止处理中轮询并移除可见性监听
+  stopProcessPoll()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 
@@ -863,7 +978,7 @@ onBeforeUnmount(() => {
               title="素材列表没有加载出来"
               :description="listError"
             >
-              <el-button type="primary" :icon="Refresh" @click="loadMedia">重新加载</el-button>
+              <el-button type="primary" :icon="Refresh" @click="loadMedia()">重新加载</el-button>
             </EmptyState>
           </div>
 
@@ -949,6 +1064,7 @@ onBeforeUnmount(() => {
       :is-self="isSelf"
       @update:model-value="onPreviewVisibility"
       @navigate="onPreviewNavigate"
+      @stale="handlePreviewStale"
     />
   </div>
 </template>

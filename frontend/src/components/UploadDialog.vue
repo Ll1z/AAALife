@@ -12,13 +12,15 @@ import {
   VideoPlay,
   WarningFilled,
 } from '@element-plus/icons-vue'
-import type { MediaType, UploadRules, Visibility } from '@/types/api'
+import type { MediaProcessStatus, MediaType, UploadRules, Visibility } from '@/types/api'
 import { getUploadRules, uploadMedia } from '@/api/media'
 import { toApiError } from '@/api/http'
 import { defaultMediaTitle, formatFileSize, getExtension } from '@/utils/format'
 import {
   MEDIA_TYPE_LABEL,
+  mediaProcessErrorMessage,
   mediaTypeFromExtension,
+  normalizeProcessStatus,
 } from '@/utils/media'
 import EmptyState from './EmptyState.vue'
 import VisibilityPicker from './VisibilityPicker.vue'
@@ -41,6 +43,8 @@ interface UploadItem {
   status: UploadStatus
   progress: number
   errorMessage: string
+  /** 第 4 期：上传成功后服务端返回的处理状态；旧后端 / legacy 缺省按 READY */
+  processStatus: MediaProcessStatus | null
 }
 
 const props = defineProps<{ modelValue: boolean }>()
@@ -106,6 +110,26 @@ const accept = computed(() => rules.value?.accept || DEFAULT_ACCEPT)
 const pendingItems = computed(() => items.value.filter((item) => item.status === 'pending'))
 const failedItems = computed(() => items.value.filter((item) => item.status === 'failed'))
 const successItems = computed(() => items.value.filter((item) => item.status === 'success'))
+/** 第 4 期：上传成功但仍在后台压缩 / 转码（PENDING / PROCESSING）的条目 */
+const processingSuccessItems = computed(() =>
+  items.value.filter(
+    (item) =>
+      item.status === 'success' && item.processStatus !== null && item.processStatus !== 'READY',
+  ),
+)
+const hasProcessingSuccess = computed(() => processingSuccessItems.value.length > 0)
+
+/** 该条目是否已上传成功、仍在后台处理（用于状态标签与提示） */
+function isItemProcessing(item: UploadItem): boolean {
+  return (
+    item.status === 'success' && item.processStatus !== null && item.processStatus !== 'READY'
+  )
+}
+
+/** 上传成功后的处理中提示文案（图片压缩 / 视频转码） */
+function successNotice(item: UploadItem): string {
+  return `上传成功，正在${item.mediaType === 'VIDEO' ? '转码' : '压缩'}，稍后可见`
+}
 
 /** 还需要执行上传的条目（未上传 / 失败待重试） */
 const actionableItems = computed(() =>
@@ -151,7 +175,11 @@ const primaryLabel = computed(() => {
 const startHint = computed(() => {
   if (!rules.value || uploading.value) return ''
   if (actionableItems.value.length === 0) {
-    if (successItems.value.length > 0) return '全部处理完成，点击「完成」关闭窗口'
+    if (successItems.value.length > 0) {
+      return hasProcessingSuccess.value
+        ? '上传成功，正在压缩 / 转码，稍后可见；可点击「完成」关闭窗口'
+        : '全部处理完成，点击「完成」关闭窗口'
+    }
     if (items.value.length === 0) return '选择文件后，为每一项选择可见范围即可开始上传'
     return ''
   }
@@ -203,10 +231,11 @@ function normalizeRules(raw: UploadRules): UploadRules {
       typeof raw.imageMaxBytes === 'number' && raw.imageMaxBytes > 0
         ? raw.imageMaxBytes
         : 52428800,
+    // 第 4 期：契约视频上限 1GiB；仅在后端未返回规则时兜底，实际以 /meta/upload-rules 为准
     videoMaxBytes:
       typeof raw.videoMaxBytes === 'number' && Number.isFinite(raw.videoMaxBytes)
         ? raw.videoMaxBytes
-        : 2147483648,
+        : 1073741824,
     maxBatchCount:
       typeof raw.maxBatchCount === 'number' && raw.maxBatchCount > 0
         ? Math.floor(raw.maxBatchCount)
@@ -353,6 +382,7 @@ function buildItem(file: File, currentRules: UploadRules): UploadItem {
     status: 'pending',
     progress: 0,
     errorMessage: '',
+    processStatus: null,
   }
 }
 
@@ -474,10 +504,11 @@ function clearAll(): void {
   dragDepth = 0
 }
 
-function statusLabel(status: UploadStatus): string {
-  if (status === 'uploading') return '上传中'
-  if (status === 'success') return '已上传'
-  if (status === 'failed') return '上传失败'
+function statusLabel(item: UploadItem): string {
+  if (item.status === 'uploading') return '上传中'
+  // 旧行为（READY）保持「已上传」；处理中则显示「上传成功」+ 下方处理提示
+  if (item.status === 'success') return isItemProcessing(item) ? '上传成功' : '已上传'
+  if (item.status === 'failed') return '上传失败'
   return '待上传'
 }
 
@@ -485,6 +516,9 @@ function statusLabel(status: UploadStatus): string {
 
 function describeUploadFailure(error: unknown): string {
   const apiError = toApiError(error)
+  // 第 4 期：40930 / 40931 给友好提示（上传响应若携带处理状态冲突）
+  const processMessage = mediaProcessErrorMessage(apiError.code, apiError.message)
+  if (processMessage) return processMessage
   const details = Object.values(apiError.fieldErrors)
   if (details.length > 0 && apiError.message) return `${apiError.message}：${details.join('；')}`
   if (apiError.status === 413) return apiError.message || '文件大小超过限制'
@@ -521,6 +555,7 @@ async function runUpload(targets: UploadItem[]): Promise<void> {
       item.status = 'uploading'
       item.progress = 0
       item.errorMessage = ''
+      item.processStatus = null
 
       try {
         const trimmedTitle = item.title.trim()
@@ -538,6 +573,8 @@ async function runUpload(targets: UploadItem[]): Promise<void> {
         item.status = 'success'
         item.progress = 100
         item.errorMessage = ''
+        // 第 4 期：新后端返回 PENDING（处理中）；legacy 直接 READY，保持旧「已上传」行为
+        item.processStatus = normalizeProcessStatus(updated.processStatus)
         successCount += 1
       } catch (error) {
         item.status = 'failed'
@@ -556,6 +593,14 @@ async function runUpload(targets: UploadItem[]): Promise<void> {
   // 即使有失败项，成功项也已入库：刷新列表；失败项保留，可再次重试
   if (successCount > 0 && !destroyed) {
     emit('uploaded')
+    const processingCount = queue.filter((item) => isItemProcessing(item)).length
+    if (processingCount > 0) {
+      ElMessage.success({
+        message: `上传成功，正在压缩 / 转码，稍后可见（${processingCount} 件）`,
+        duration: 4200,
+        grouping: true,
+      })
+    }
   }
 }
 
@@ -786,10 +831,14 @@ function handleBeforeClose(done: () => void): void {
 
                 <div class="upload-item__side">
                   <span class="item-status" :class="`is-${item.status}`">
-                    <span v-if="item.status === 'uploading'" class="mini-spinner" aria-hidden="true"></span>
+                    <span
+                      v-if="item.status === 'uploading' || isItemProcessing(item)"
+                      class="mini-spinner"
+                      aria-hidden="true"
+                    ></span>
                     <el-icon v-else-if="item.status === 'success'"><CircleCheck /></el-icon>
                     <el-icon v-else-if="item.status === 'failed'"><CircleClose /></el-icon>
-                    {{ statusLabel(item.status) }}
+                    {{ statusLabel(item) }}
                   </span>
                   <button
                     v-if="canRemove(item)"
@@ -856,6 +905,12 @@ function handleBeforeClose(done: () => void): void {
                   <span :style="{ width: `${Math.max(item.progress, 3)}%` }"></span>
                 </div>
                 <span class="upload-progress__num">{{ item.progress }}%</span>
+              </div>
+
+              <!-- 第 4 期：上传成功但仍在后台处理（非 READY） -->
+              <div v-if="isItemProcessing(item)" class="upload-item__processing" role="status">
+                <span class="mini-spinner" aria-hidden="true"></span>
+                <span class="upload-item__processing-text">{{ successNotice(item) }}</span>
               </div>
 
               <!-- 失败信息 + 单项重试 -->
@@ -1563,6 +1618,34 @@ function handleBeforeClose(done: () => void): void {
 }
 
 .upload-item__failure-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 第 4 期：上传成功、后台压缩 / 转码中 */
+.upload-item__processing {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed rgba(198, 95, 62, 0.28);
+  background: rgba(251, 236, 228, 0.72);
+  color: var(--accent-strong);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.upload-item__processing .mini-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+}
+
+.upload-item__processing-text {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import {
   ArrowDown,
   Calendar,
@@ -12,13 +13,19 @@ import {
   User,
   VideoPlay,
   View,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 import { adminMedia } from '@/api/admin'
 import type { AdminMediaSort, AdminMediaVO } from '@/types/admin'
 import { ADMIN_PAGE_SIZE } from '@/types/admin'
-import type { MediaType, Visibility } from '@/types/api'
+import type { MediaProcessStatus, MediaType, Visibility } from '@/types/api'
 import { toApiError } from '@/api/http'
 import { formatDateTimeCN, formatFileSize } from '@/utils/format'
+import {
+  mediaProcessErrorMessage,
+  mediaProcessLabel,
+  normalizeProcessStatus,
+} from '@/utils/media'
 import {
   adminMediaTypeLabel,
   adminVisibilityClass,
@@ -77,6 +84,89 @@ const previewItem = ref<AdminMediaVO | null>(null)
 const failedThumbs = reactive(new Set<number>())
 let seq = 0
 
+/* ------------------------------ 第 4 期 · 处理状态与轮询 ------------------------------ */
+
+function mediaStatus(item: AdminMediaVO): MediaProcessStatus {
+  // 旧后端 / legacy 无 processStatus：按 READY 兼容
+  return normalizeProcessStatus(item.processStatus)
+}
+
+function isReady(item: AdminMediaVO): boolean {
+  return mediaStatus(item) === 'READY'
+}
+
+function isProcessing(item: AdminMediaVO): boolean {
+  const status = mediaStatus(item)
+  return status === 'PENDING' || status === 'PROCESSING'
+}
+
+function mediaStatusLabel(item: AdminMediaVO): string {
+  return mediaProcessLabel(mediaStatus(item))
+}
+
+/** 管理台只读：非 READY 时给出占位说明 */
+function placeholderText(item: AdminMediaVO): string {
+  const status = mediaStatus(item)
+  if (status === 'PENDING' || status === 'PROCESSING') {
+    return item.mediaType === 'VIDEO' ? '视频处理中 · 暂不可预览' : '图片处理中 · 稍后可见'
+  }
+  if (status === 'FAILED') {
+    return item.mediaType === 'VIDEO' ? '视频处理失败 · 暂不可预览' : '图片处理失败 · 暂不可预览'
+  }
+  return item.mediaType === 'VIDEO'
+    ? '视频素材 · 点击预览播放'
+    : '缩略图加载失败 · 可打开预览重试'
+}
+
+/** 当前页是否还有 PENDING / PROCESSING：有则每 2.5 秒静默刷新，直至全部完成 */
+const ADMIN_MEDIA_POLL_MS = 2500
+const hasUnfinished = computed(() => items.value.some((item) => isProcessing(item)))
+const processingCount = computed(() => items.value.filter((item) => isProcessing(item)).length)
+let pollTimer: number | null = null
+
+function stopPoll(): void {
+  if (pollTimer !== null) {
+    window.clearTimeout(pollTimer)
+    pollTimer = null
+  }
+}
+
+function schedulePoll(): void {
+  if (pollTimer !== null) return
+  if (!hasUnfinished.value) return
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  pollTimer = window.setTimeout(() => {
+    pollTimer = null
+    void runPoll()
+  }, ADMIN_MEDIA_POLL_MS)
+}
+
+async function runPoll(): Promise<void> {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  if (!hasUnfinished.value) return
+  // 正在手动筛选 / 翻页 / 刷新：先等那次请求结束，避免轮询抢占请求序号
+  if (loading.value) {
+    schedulePoll()
+    return
+  }
+  await load({ silent: true })
+  schedulePoll()
+}
+
+function handleDocVisibilityChange(): void {
+  if (typeof document === 'undefined') return
+  if (document.visibilityState === 'hidden') {
+    stopPoll()
+    return
+  }
+  if (hasUnfinished.value) void runPoll()
+}
+
+watch(hasUnfinished, (needs) => {
+  if (needs) schedulePoll()
+  else stopPoll()
+})
+
 const hasFilters = computed(() =>
   Boolean(
     keyword.value || userId.value || visibility.value || mediaType.value || sortBy.value !== 'NEWEST',
@@ -118,10 +208,18 @@ function updateQuery(patch: {
   void router.replace({ name: 'admin-media', query }).catch(() => undefined)
 }
 
-async function load(): Promise<void> {
+/**
+ * 加载素材列表。
+ * silent=true 用于处理中轮询：不显示骨架、不清空列表、失败静默（保留旧数据，下轮重试），
+ * 仍使用当前 URL 中的筛选 / 排序 / 页码，不打断筛选与滚动位置。
+ */
+async function load(options: { silent?: boolean } = {}): Promise<void> {
+  const silent = options.silent === true
   const requestSeq = ++seq
-  loading.value = true
-  error.value = ''
+  if (!silent) {
+    loading.value = true
+    error.value = ''
+  }
   const targetUserId = userId.value
   try {
     const result = await adminMedia({
@@ -140,7 +238,16 @@ async function load(): Promise<void> {
       typeof result.totalPages === 'number' && Number.isFinite(result.totalPages)
         ? result.totalPages
         : 0
-    failedThumbs.clear()
+    error.value = ''
+    if (!silent) {
+      failedThumbs.clear()
+    } else {
+      // 静默轮询：仅清理已不在列表中的失败缩略图记录，保留仍在列表的失败状态，避免重复加载坏图
+      const aliveIds = new Set(items.value.map((item) => item.id))
+      for (const id of Array.from(failedThumbs)) {
+        if (!aliveIds.has(id)) failedThumbs.delete(id)
+      }
+    }
 
     if (targetUserId) {
       const owner = items.value.find((item) => item.owner.id === targetUserId)?.owner
@@ -158,10 +265,13 @@ async function load(): Promise<void> {
     }
   } catch (err) {
     if (requestSeq !== seq) return
+    // 轮询失败静默：保留当前列表与筛选状态，等待下一轮
+    if (silent) return
     const apiError = toApiError(err)
     if (apiError.status === 401) return // 管理端拦截器统一清态跳登录
     error.value = apiError.message || '素材列表加载失败，请稍后重试'
   } finally {
+    // 轮询可能接替一次尚未完成的手动加载：同样负责收尾 loading 标志
     if (requestSeq === seq) loading.value = false
   }
 }
@@ -225,7 +335,23 @@ function retry(): void {
 }
 
 function openPreview(item: AdminMediaVO): void {
+  // 第 4 期：仅 READY 可打开预览；非 READY 给友好提示并静默刷新列表
+  if (!isReady(item)) {
+    const status = mediaStatus(item)
+    const message =
+      mediaProcessErrorMessage(status === 'FAILED' ? 40931 : 40930) ??
+      '素材尚未处理完成，暂不可预览'
+    if (status === 'FAILED') ElMessage.warning(message)
+    else ElMessage.info(message)
+    void load({ silent: true })
+    return
+  }
   previewItem.value = item
+}
+
+/** 预览弹窗探测到 40930 / 40931 或素材状态已变化：静默刷新当前列表 */
+function handlePreviewStale(): void {
+  void load({ silent: true })
 }
 
 watch(
@@ -236,9 +362,15 @@ watch(
   { immediate: true },
 )
 
+onMounted(() => {
+  document.addEventListener('visibilitychange', handleDocVisibilityChange)
+})
+
 onBeforeUnmount(() => {
   seq += 1
   previewItem.value = null
+  stopPoll()
+  document.removeEventListener('visibilitychange', handleDocVisibilityChange)
 })
 </script>
 
@@ -422,6 +554,9 @@ onBeforeUnmount(() => {
             · 可见性：{{ adminVisibilityLabel(visibility) }}
           </span>
           <span v-if="mediaType" class="media-toolbar-chip">· 类型：{{ adminMediaTypeLabel(mediaType) }}</span>
+          <span v-if="hasUnfinished" class="media-toolbar-processing" role="status">
+            · 处理中 {{ processingCount }} 条 · 每 2.5 秒自动刷新
+          </span>
           <span class="media-toolbar-readonly">· 含 PRIVATE · 只读</span>
         </p>
         <RouterLink v-if="userId" :to="{ name: 'admin-users' }" class="admin-link">
@@ -430,22 +565,43 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="media-grid-admin">
-        <article v-for="item in items" :key="item.id" class="media-admin-card">
+        <article
+          v-for="item in items"
+          :key="item.id"
+          class="media-admin-card"
+          :class="{
+            'is-processing': isProcessing(item),
+            'is-failed': mediaStatus(item) === 'FAILED',
+          }"
+          :data-process-status="mediaStatus(item)"
+          :data-media-id="item.id"
+        >
           <div class="media-admin-card__thumb" :class="{ 'is-video': item.mediaType === 'VIDEO' }">
             <img
-              v-if="item.mediaType === 'IMAGE' && !failedThumbs.has(item.id)"
+              v-if="item.mediaType === 'IMAGE' && isReady(item) && !failedThumbs.has(item.id)"
               :src="item.streamUrl"
               :alt="item.title || '素材缩略图'"
               decoding="async"
               @error="failedThumbs.add(item.id)"
             />
-            <span v-else class="media-admin-card__placeholder">
-              <el-icon><component :is="item.mediaType === 'VIDEO' ? VideoPlay : Picture" /></el-icon>
-              <span>{{
-                item.mediaType === 'VIDEO'
-                  ? '视频素材 · 点击预览播放'
-                  : '缩略图加载失败 · 可打开预览重试'
-              }}</span>
+            <span
+              v-else
+              class="media-admin-card__placeholder"
+              :class="{
+                'is-processing': isProcessing(item),
+                'is-failed': mediaStatus(item) === 'FAILED',
+              }"
+            >
+              <span
+                v-if="isProcessing(item)"
+                class="admin-media-spinner"
+                aria-hidden="true"
+              ></span>
+              <el-icon v-else-if="mediaStatus(item) === 'FAILED'"><WarningFilled /></el-icon>
+              <el-icon v-else>
+                <component :is="item.mediaType === 'VIDEO' ? VideoPlay : Picture" />
+              </el-icon>
+              <span>{{ placeholderText(item) }}</span>
             </span>
 
             <div class="media-admin-card__badges">
@@ -457,6 +613,13 @@ onBeforeUnmount(() => {
                 :class="{ 'is-video': item.mediaType === 'VIDEO' }"
               >
                 {{ adminMediaTypeLabel(item.mediaType) }}
+              </span>
+              <span
+                class="admin-chip media-process-chip"
+                :class="`is-${mediaStatus(item).toLowerCase()}`"
+                :data-process-status="mediaStatus(item)"
+              >
+                {{ mediaStatusLabel(item) }}
               </span>
             </div>
             <span class="media-admin-card__id">#{{ item.id }}</span>
@@ -490,17 +653,42 @@ onBeforeUnmount(() => {
               <span class="media-admin-card__size">{{ formatFileSize(item.fileSize) }}</span>
             </div>
 
+            <!-- 第 4 期：处理失败原因 / 处理中提示（仅非 READY 出现） -->
+            <p
+              v-if="mediaStatus(item) === 'FAILED'"
+              class="media-process-error"
+              role="alert"
+              :title="item.processError || ''"
+            >
+              <el-icon><WarningFilled /></el-icon>
+              <span>
+                处理失败{{ item.processError ? `：${item.processError}` : '' }}。可通知用户删除后重新上传。
+              </span>
+            </p>
+            <p v-else-if="isProcessing(item)" class="media-process-note">
+              后台{{ item.mediaType === 'VIDEO' ? '转码' : '压缩' }}中，完成后自动刷新
+            </p>
+
             <div class="media-admin-card__actions">
               <button
                 type="button"
                 class="admin-btn admin-btn--sm media-preview-btn"
+                :disabled="!isReady(item)"
                 :aria-label="`预览 ${item.title || '素材'}`"
+                :title="
+                  isReady(item)
+                    ? '预览素材'
+                    : mediaStatus(item) === 'FAILED'
+                      ? '处理失败，暂不可预览'
+                      : '处理中，暂不可预览'
+                "
                 @click="openPreview(item)"
               >
                 <el-icon><View /></el-icon>
                 预览
               </button>
               <a
+                v-if="isReady(item)"
                 :href="item.downloadUrl"
                 class="admin-btn admin-btn--sm media-download-btn"
                 download
@@ -509,6 +697,19 @@ onBeforeUnmount(() => {
                 <el-icon><Download /></el-icon>
                 下载原文件
               </a>
+              <button
+                v-else
+                type="button"
+                class="admin-btn admin-btn--sm media-download-btn"
+                disabled
+                :aria-label="`下载 ${item.title || '原文件'} 原文件（${mediaStatusLabel(item)}，暂不可下载）`"
+                :title="
+                  mediaStatus(item) === 'FAILED' ? '处理失败，暂不可下载' : '处理中，暂不可下载'
+                "
+              >
+                <el-icon><Download /></el-icon>
+                下载原文件
+              </button>
             </div>
           </div>
         </article>
@@ -524,7 +725,11 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <AdminMediaPreview :media="previewItem" @close="previewItem = null" />
+    <AdminMediaPreview
+      :media="previewItem"
+      @close="previewItem = null"
+      @stale="handlePreviewStale"
+    />
   </div>
 </template>
 
@@ -557,6 +762,89 @@ onBeforeUnmount(() => {
 
 .media-toolbar-readonly {
   color: var(--adm-muted-light);
+}
+
+.media-toolbar-processing {
+  color: var(--adm-gold-strong);
+}
+
+/* ---------------- 第 4 期 · 处理状态 ---------------- */
+
+.media-process-chip.is-ready {
+  background: var(--adm-green-wash);
+  border-color: rgba(147, 185, 142, 0.28);
+  color: #b8d4b2;
+}
+
+.media-process-chip.is-pending,
+.media-process-chip.is-processing {
+  background: var(--adm-gold-wash);
+  border-color: rgba(216, 173, 106, 0.34);
+  color: var(--adm-gold-strong);
+}
+
+.media-process-chip.is-failed {
+  background: var(--adm-rose-wash);
+  border-color: rgba(221, 151, 139, 0.32);
+  color: #efb2a6;
+}
+
+.admin-media-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(216, 173, 106, 0.22);
+  border-top-color: var(--adm-gold);
+  animation: admin-spin 0.9s linear infinite;
+}
+
+.media-admin-card__placeholder.is-processing {
+  color: var(--adm-gold-soft);
+}
+
+.media-admin-card__placeholder.is-failed .el-icon {
+  color: var(--adm-danger);
+}
+
+.media-admin-card.is-processing {
+  border-color: rgba(216, 173, 106, 0.26);
+}
+
+.media-admin-card.is-failed {
+  border-color: rgba(221, 151, 139, 0.28);
+}
+
+.media-process-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 0;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(221, 151, 139, 0.24);
+  background: rgba(221, 151, 139, 0.07);
+  color: #efb2a6;
+  font-size: 10px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.media-process-error .el-icon {
+  flex: none;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.media-process-error > span {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.media-process-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.65;
+  color: var(--adm-gold);
 }
 
 .media-grid-admin {

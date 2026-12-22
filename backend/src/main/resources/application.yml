@@ -46,10 +46,10 @@ spring:
   # 安全整改 M-01：multipart 延迟解析 + 容器级硬上限。
   # - resolve-lazily=true：鉴权拦截器（AuthInterceptor）在参数解析之前拒绝匿名上传，
   #   未认证的 multipart 请求不会在 401 前落盘；已登录请求才会解析 multipart。
-  # - 容器硬上限：max-file-size=UPLOAD_HARD_MAX_BYTES（默认 2GB，Spring DataSize 按二进制 1024 进制，
-  #   即 2GiB=2147483648B），max-request-size=UPLOAD_HARD_MAX_REQUEST_BYTES（默认 2064MB，给 multipart
-  #   头尾/文本字段留 16MiB 余量）；超限在解析阶段即被拒绝并由全局异常处理转成 41300。
-  # - 业务层仍保留图片 50MiB / 视频 VIDEO_MAX_BYTES 的精确校验（更小者先生效）。
+  # - 容器硬上限：max-file-size=UPLOAD_HARD_MAX_BYTES（第 4 期默认 1GB=1073741824B，Spring DataSize
+  #   按二进制 1024 进制），max-request-size=UPLOAD_HARD_MAX_REQUEST_BYTES（默认 1090519040B = 1GiB+16MiB，
+  #   给 multipart 头尾/文本字段留余量）；超限在解析阶段即被拒绝并由全局异常处理转成 41300。
+  # - 业务层仍保留图片 20MiB / 视频 1GiB（VIDEO_MAX_BYTES）的精确校验（更小者先生效）。
   # - VIDEO_MAX_BYTES=-1 只取消“业务层视频上限”，并不能突破 UPLOAD_HARD_MAX_* 硬上限；
   #   要真正允许 >2GiB 上传，运维必须同步调大 UPLOAD_HARD_MAX_BYTES 与 UPLOAD_HARD_MAX_REQUEST_BYTES。
   # - 大文件全部落到 F 盘 multipart 临时目录，避免写满 C 盘 java.io.tmpdir。
@@ -57,8 +57,8 @@ spring:
     multipart:
       enabled: true
       resolve-lazily: true
-      max-file-size: ${UPLOAD_HARD_MAX_BYTES:2GB}
-      max-request-size: ${UPLOAD_HARD_MAX_REQUEST_BYTES:2064MB}
+      max-file-size: ${UPLOAD_HARD_MAX_BYTES:1073741824}
+      max-request-size: ${UPLOAD_HARD_MAX_REQUEST_BYTES:1090519040}
       file-size-threshold: 0
       location: "${MULTIPART_TEMP_DIR:F:/AAALife-dev/multipart-tmp}"
   jackson:
@@ -114,8 +114,8 @@ app:
     allowed-origins: "${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}"
   upload:
     dir: "${UPLOAD_DIR:./uploads}"
-    image-max-bytes: ${IMAGE_MAX_BYTES:52428800}
-    video-max-bytes: ${VIDEO_MAX_BYTES:2147483648}
+    image-max-bytes: ${IMAGE_MAX_BYTES:20971520}
+    video-max-bytes: ${VIDEO_MAX_BYTES:1073741824}
     max-batch-count: ${MAX_BATCH_COUNT:20}
     multipart-temp-dir: "${MULTIPART_TEMP_DIR:F:/AAALife-dev/multipart-tmp}"
   email:
@@ -124,6 +124,8 @@ app:
     code-ttl-seconds: ${EMAIL_CODE_TTL_SECONDS:600}
     code-cooldown-seconds: ${EMAIL_CODE_COOLDOWN_SECONDS:60}
     code-max-attempts: ${EMAIL_CODE_MAX_ATTEMPTS:5}
+    # 第 4 期欢迎邮件/告警邮件里展示的反馈邮箱（不用于发信认证）
+    feedback-email: "${FEEDBACK_EMAIL:1272183319@qq.com}"
   admin:
     username: "${ADMIN_USERNAME:}"
     password: "${ADMIN_PASSWORD:}"
@@ -135,3 +137,36 @@ app:
     global-max-attempts: ${ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS:20}
     window-seconds: ${ADMIN_LOGIN_WINDOW_SECONDS:900}
     lock-seconds: ${ADMIN_LOGIN_LOCK_SECONDS:900}
+  # 第 4 期：媒体压缩/转码流水线（images: ImageMagick；videos: ffmpeg/ffprobe）
+  media:
+    processing-enabled: ${MEDIA_PROCESSING_ENABLED:true}
+    ffmpeg: "${MEDIA_FFMPEG:ffmpeg}"
+    ffprobe: "${MEDIA_FFPROBE:ffprobe}"
+    convert: "${MEDIA_CONVERT:convert}"
+    identify: "${MEDIA_IDENTIFY:identify}"
+    image-max-edge: ${MEDIA_IMAGE_MAX_EDGE:1920}
+    video-max-long-edge: ${MEDIA_VIDEO_MAX_LONG_EDGE:1920}
+    video-max-short-edge: ${MEDIA_VIDEO_MAX_SHORT_EDGE:1080}
+    video-max-fps: ${MEDIA_VIDEO_MAX_FPS:30}
+    video-crf: ${MEDIA_VIDEO_CRF:25}
+    video-preset: "${MEDIA_VIDEO_PRESET:medium}"
+    video-audio-bitrate: "${MEDIA_VIDEO_AUDIO_BITRATE:128k}"
+    image-jpeg-quality: ${MEDIA_IMAGE_JPEG_QUALITY:86}
+    image-webp-quality: ${MEDIA_IMAGE_WEBP_QUALITY:84}
+    process-poll-ms: ${MEDIA_PROCESS_POLL_MS:2000}
+    image-timeout-seconds: ${MEDIA_IMAGE_TIMEOUT_SECONDS:120}
+    video-timeout-seconds: ${MEDIA_VIDEO_TIMEOUT_SECONDS:43200}
+    # 默认 ${MULTIPART_TEMP_DIR}/processing（独立子目录，启动/任务结束后清理）
+    process-tmp-dir: "${MEDIA_PROCESS_TMP_DIR:${MULTIPART_TEMP_DIR:F:/AAALife-dev/multipart-tmp}/processing}"
+  # 第 4 期：管理员服务器资源接口 + 存储/流量告警（GET /api/admin/system 与定时告警邮件）
+  monitor:
+    traffic-state-file: "${TRAFFIC_STATE_FILE:/opt/banmu/state/traffic.json}"
+    storage-warn-percent: ${STORAGE_WARN_PERCENT:80}
+    storage-critical-percent: ${STORAGE_CRITICAL_PERCENT:90}
+    traffic-warn-percent: ${TRAFFIC_WARN_PERCENT:80}
+    traffic-critical-percent: ${TRAFFIC_CRITICAL_PERCENT:90}
+    alert-email: "${ALERT_EMAIL:1272183319@qq.com}"
+    alert-cooldown-minutes: ${ALERT_COOLDOWN_MINUTES:360}
+    alert-check-interval-ms: ${ALERT_CHECK_INTERVAL_MS:300000}
+  # 应用版本（仅用于 /api/admin/system 展示；可用 APP_VERSION 覆盖）
+  version: "${APP_VERSION:1.0.0}"

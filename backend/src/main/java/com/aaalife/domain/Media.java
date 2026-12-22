@@ -35,6 +35,25 @@ public class Media {
 
     private Visibility visibility;
 
+    /** 第 4 期：处理状态（DB 默认 READY 兼容旧数据）。 */
+    private ProcessStatus processStatus;
+
+    /** 上传时原始文件大小；压缩/转码完成后 file_size 为新大小，此字段保留原大小。 */
+    private Long originalSize;
+
+    private Integer width;
+
+    private Integer height;
+
+    private Long durationMs;
+
+    /** 失败时的简短安全文案（≤255，不暴露 stderr/磁盘路径）；仅 AdminMediaVO 暴露。 */
+    private String processError;
+
+    private LocalDateTime processedAt;
+
+    private LocalDateTime processStartedAt;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

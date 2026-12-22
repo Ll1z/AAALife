@@ -34,6 +34,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
@@ -188,6 +190,8 @@ public class AuthService {
         }
 
         log.info("新用户注册成功 id={} username={}", user.getId(), user.getUsername());
+        // 第 4 期：注册成功后的欢迎邮件（best-effort）。在事务提交后发送，失败只 log，绝不影响注册结果。
+        scheduleWelcomeEmail(user);
         return issueSession(user);
     }
 
@@ -346,6 +350,38 @@ public class AuthService {
     }
 
     // ------------------------------------------------------------------ internals
+
+    /**
+     * 欢迎邮件调度（best-effort）：
+     * - 在 @Transactional 的 afterCommit 中发送：注册事务未提交/回滚时不会发信；
+     * - afterCommit 回调内与 MailSenderService 内双重 try/catch：SMTP 失败、超时、未配置都不影响注册成功；
+     * - 非事务上下文（如单元测试直接调用）则同步发送（同样 catch）。
+     */
+    private void scheduleWelcomeEmail(User user) {
+        Runnable send = () -> {
+            try {
+                mailSenderService.sendWelcomeEmail(user.getEmail(), user.getUsername(), user.getNickname());
+            } catch (Exception ex) {
+                log.warn("注册欢迎邮件发送异常（不影响注册成功） userId={} username={}: {}",
+                        user.getId(), user.getUsername(), ex.toString());
+            }
+        };
+        try {
+            if (TransactionSynchronizationManager.isSynchronizationActive()
+                    && TransactionSynchronizationManager.isActualTransactionActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        send.run();
+                    }
+                });
+            } else {
+                send.run();
+            }
+        } catch (Exception ex) {
+            log.warn("注册欢迎邮件调度失败（不影响注册成功） userId={}: {}", user.getId(), ex.toString());
+        }
+    }
 
     private AuthSession issueSession(User user) {
         int tokenVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();

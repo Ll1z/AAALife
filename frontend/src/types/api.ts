@@ -9,6 +9,13 @@ export type MediaTypeFilter = 'ALL' | MediaType
 export type MediaSort = 'NEWEST' | 'OLDEST'
 export type EmailCodePurpose = 'REGISTER' | 'RESET_PASSWORD'
 
+/**
+ * 第 4 期 · 媒体异步处理状态。
+ * 上传后为 PENDING → PROCESSING → READY / FAILED；
+ * 非 READY 时 stream / download 对 owner 返回 40930（处理中）或 40931（失败）。
+ */
+export type MediaProcessStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED'
+
 /** 统一响应体：成功 code = 0；失败 HTTP 状态码非 200，data 可能为 null */
 export interface ApiResponse<T = unknown> {
   code: number
@@ -73,6 +80,15 @@ export interface MediaVO {
   streamUrl: string
   /** 下载地址（<a> 直接触发，依赖同源 Cookie；权限由后端判定） */
   downloadUrl: string
+  /* ---------- 第 4 期 · 异步处理状态（契约 B；旧后端可能缺省，前端统一按 READY 兼容） ---------- */
+  processStatus: MediaProcessStatus
+  /** 原始文件大小（处理后保留；FAILED 时仍为原大小） */
+  originalSize: number | null
+  /** 处理后/源素材宽高（视频为转码后） */
+  width: number | null
+  height: number | null
+  durationMs: number | null
+  processedAt: string | null
 }
 
 export interface PageResult<T> {

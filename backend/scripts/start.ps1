@@ -88,7 +88,8 @@ for ($i = 0; $i -lt 60; $i++) {
                 $fs.Dispose()
             }
         }
-        if ($appended -match 'AAALife 后端启动完成' -or -not (Test-Path $appLog)) {
+        # StartupReporter 的日志文案已随品牌统一为“半亩 后端启动完成”（兼容旧的 AAALife 文案）
+        if ($appended -match '(AAALife|半亩) 后端启动完成' -or -not (Test-Path $appLog)) {
             Start-Sleep -Milliseconds 200
             Write-Host "后端已就绪: http://127.0.0.1:$healthPort  PID=$($process.Id)"
             exit 0

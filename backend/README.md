@@ -1,4 +1,4 @@
-# 半亩 后端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
+# 半亩 后端（第 1–4 期：基础 + 好友体系 + 管理员后台 + 媒体处理/资源告警/欢迎邮件）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
 
 > **开源仓库说明**：本仓库不包含 `.env` 与 `.mvn/maven.config`（后者是本机把 Maven repo 指向 F 盘 `F:/AAALife-dev/m2repo` 的私有配置，已 gitignore）。克隆后直接 `mvn -q -DskipTests package` 即可使用默认 Maven 仓库；下文出现的 F 盘路径均为本机实测环境示例。
 
@@ -10,6 +10,8 @@
 > **第 2 期好友体系（task-5）已合入**：`/api/friends` 全套接口（好友列表/待处理申请/关系状态/发送/同意/拒绝/撤销/删除好友），严格按 `docs/10-第2期-好友体系.md` 的状态机、错误码与并发要求实现；`FRIENDS` 可见性仍由 `MediaPermissionService` 实时读 `friend_relation`（接受后立即可见、删除后立即失效，未改权限函数）。详见 §7.6、§8.2、§9、§10。
 >
 > **第 3 期管理员后台（task-8）已合入**：独立 `admin_access_token` / `admin_refresh_token` Cookie 与管理员登录/刷新/退出、两层内存登录限流（账号键按解析后 uid、可信客户端 IP、per-IP 5 次 + 账号级 20 次）、只读总览/用户/全部素材（含 PRIVATE）/好友/好友申请、管理员 stream/download（复用 Range 逻辑、no-store）、全接口 no-store。安全修复见 §7.7、§8.3、§9、§10。
+>
+> **第 4 期已合入**：① 媒体压缩/转码流水线（上传返回 PENDING → 进程内 worker 轮询：图片 ImageMagick 长边 1920/去 EXIF/按格式质量；视频 ffprobe+ffmpeg 1080p/30fps/CRF25/H.264 High/AAC128k/faststart/去元数据；`process_status` 状态机与访问语义；`MEDIA_PROCESSING_ENABLED=false` 为 legacy 兼容）；② 注册欢迎邮件（SMTP 开启时事务 afterCommit 后 best-effort 发送；失败不影响注册）；③ `GET /api/admin/system` 服务器资源 + 存储/流量告警阈值 + 每 5 分钟定时告警邮件（同 key+level cooldown、切换 level 立即发）。详见 §11。
 
 ## 1. 技术栈与要求
 
@@ -33,11 +35,11 @@
 - `.env` 是 `UPPER_SNAKE_CASE`，而 Spring 的 relaxed binding 不保证把导入的普通属性映射到 `server.port` / `spring.datasource.url`。
   因此 `application.yml` 中显式用占位符映射：`${SERVER_PORT:8080}`、`${DB_URL:...}`、`${JWT_SECRET:}` … 同时兼容真实环境变量（环境变量优先于 `.env`）。
 - **真实环境变量可覆盖 `.env`**（例如临时换端口/上限：`$env:SERVER_PORT=8081`），已实测。
-- 关键配置项：`SERVER_PORT`、`DB_URL/DB_USERNAME/DB_PASSWORD`、`JWT_SECRET`（≥32 字节，启动校验）、`JWT_ACCESS_TTL_SECONDS`(1800)、`JWT_REFRESH_TTL_SECONDS`(604800)、`COOKIE_SECURE`、`CORS_ALLOWED_ORIGINS`、`UPLOAD_DIR`、`IMAGE_MAX_BYTES`(50MiB)、`VIDEO_MAX_BYTES`(2GiB，-1 仅取消业务层视频上限)、`MAX_BATCH_COUNT`、`UPLOAD_HARD_MAX_BYTES`(2GB)、`UPLOAD_HARD_MAX_REQUEST_BYTES`(2064MB)、`SMTP_ENABLED`、`MAIL_*`、`ADMIN_*`、`EMAIL_CODE_TTL_SECONDS`(600)、`EMAIL_CODE_COOLDOWN_SECONDS`(60)、`EMAIL_CODE_MAX_ATTEMPTS`(5)、`MULTIPART_TEMP_DIR`。
+- 关键配置项：`SERVER_PORT`、`DB_URL/DB_USERNAME/DB_PASSWORD`、`JWT_SECRET`（≥32 字节，启动校验）、`JWT_ACCESS_TTL_SECONDS`(1800)、`JWT_REFRESH_TTL_SECONDS`(604800)、`COOKIE_SECURE`、`CORS_ALLOWED_ORIGINS`、`UPLOAD_DIR`、`IMAGE_MAX_BYTES`(第 4 期默认 **20MiB=20971520**)、`VIDEO_MAX_BYTES`(第 4 期默认 **1GiB=1073741824**，-1 仅取消业务层视频上限)、`MAX_BATCH_COUNT`(20)、`UPLOAD_HARD_MAX_BYTES`(第 4 期默认 **1073741824**)、`UPLOAD_HARD_MAX_REQUEST_BYTES`(第 4 期默认 **1090519040** = 1GiB+16MiB)、`SMTP_ENABLED`、`MAIL_*`、`FEEDBACK_EMAIL`、`ADMIN_*`、`EMAIL_CODE_TTL_SECONDS`(600)、`EMAIL_CODE_COOLDOWN_SECONDS`(60)、`EMAIL_CODE_MAX_ATTEMPTS`(5)、`MULTIPART_TEMP_DIR`；第 4 期新增 `MEDIA_*`、`TRAFFIC_STATE_FILE`、`STORAGE_*`、`TRAFFIC_*`、`ALERT_*`、`APP_VERSION`（见 §11 与 `.env.example`）。
 - **multipart 防护（安全审查 M-01）**：
   - `spring.servlet.multipart.resolve-lazily: true`：multipart 延迟到鉴权拦截器通过后才解析；匿名上传在 401 之前不会落盘。
-  - 容器级硬上限：`max-file-size: ${UPLOAD_HARD_MAX_BYTES:2GB}`、`max-request-size: ${UPLOAD_HARD_MAX_REQUEST_BYTES:2064MB}`（超限在解析阶段被拒绝，由全局异常处理转成 41300）。业务层 `IMAGE_MAX_BYTES`(50MiB) / `VIDEO_MAX_BYTES` 校验保留，更小者先生效。
-  - **`VIDEO_MAX_BYTES=-1` 与硬上限的关系**：`-1` 只取消“业务层视频上限”，**不能突破容器硬上限**。默认 `UPLOAD_HARD_MAX_BYTES=2GB`（Spring Boot `DataSize` 的 GB/MB 为 1024 进制，即 2GiB=2147483648B）、`UPLOAD_HARD_MAX_REQUEST_BYTES=2064MB`（文件 + multipart 头尾/文本字段，预留 16MiB）。若要真正允许 >2GiB 上传，必须同步调大这两个硬上限；`/api/meta/upload-rules` 仍按 `VIDEO_MAX_BYTES` 原值返回（契约字段不变）。
+  - 容器级硬上限：`max-file-size: ${UPLOAD_HARD_MAX_BYTES:1073741824}`、`max-request-size: ${UPLOAD_HARD_MAX_REQUEST_BYTES:1090519040}`（第 4 期默认 1GiB / 1GiB+16MiB；超限在解析阶段被拒绝，由全局异常处理转成 41300）。业务层 `IMAGE_MAX_BYTES`(20MiB) / `VIDEO_MAX_BYTES`(1GiB) 校验保留，更小者先生效。
+  - **`VIDEO_MAX_BYTES=-1` 与硬上限的关系**：`-1` 只取消“业务层视频上限”，**不能突破容器硬上限**。默认 `UPLOAD_HARD_MAX_BYTES=1073741824`（1GiB）、`UPLOAD_HARD_MAX_REQUEST_BYTES=1090519040`（文件 + multipart 头尾/文本字段，预留 16MiB）。若要真正允许 >1GiB 上传，必须同步调大这两个硬上限；`/api/meta/upload-rules` 仍按 `VIDEO_MAX_BYTES` 原值返回（契约字段不变）。
   - 大文件临时目录：`spring.servlet.multipart.location=${MULTIPART_TEMP_DIR:F:/AAALife-dev/multipart-tmp}`，启动时由 `StorageInitializer` 自动 `createDirectories`；`file-size-threshold=0`（直接落盘，不占堆内存）。脚本另带 `-Djava.io.tmpdir=F:/AAALife-dev/tmp`，避免 Tomcat/Maven 使用 C 盘临时目录。
 - 上传根目录在启动时解析为绝对路径并创建；所有媒体/头像只存到该目录，**不配置静态资源直出**。
 - 日志：`logging.file.name=${LOG_FILE:logs/aaalife-backend.log}`（相对当前工作目录；`backend/` 下启动即 `backend/logs/aaalife-backend.log`），同时输出控制台。
@@ -311,6 +313,10 @@ backend/
 
 | 测试 | 命令 | 结果 |
 |---|---|---|
+| **第 4 期 · 纯逻辑单测** | `mvn '-Dmaven.repo.local=F:/AAALife-dev/m2repo' test`（`backend/`） | **62/62 通过**（7 个测试类：命令/解析/状态访问/告警/邮件；不连 DB/SMTP/ffmpeg；`logs/phase4-junit.log`；见 §11.7） |
+| **第 4 期 · 新特性 HTTP（legacy）** | `node scripts/phase4-smoke.mjs`（本地 8080，`MEDIA_PROCESSING_ENABLED=false`） | **PASS=72, FAIL=0**（`logs/phase4-smoke-run1.log`）：列表状态过滤、详情/stream/download 40930/40931/40402、admin 素材 processError、PATCH/DELETE 非 READY、`/api/admin/system` 权限/no-store/结构/流量 85% WARNING/92% CRITICAL/缺失 available=false、欢迎邮件 SMTP=false 跳过；自动清理 `p4test_*` 并恢复 traffic 文件 |
+| **第 4 期 · 旧回归（legacy；新上限 20MiB/1GiB）** | `smoke-test.mjs` → `security-regression.mjs` → `friend-smoke.mjs` → `admin-smoke.mjs`（本地 8080，同一构建 PID 23936） | **477/0**（`logs/phase4-regress-smoke.log`）、**94/0**（`logs/phase4-regress-security.log`）、**268/0**（`logs/phase4-regress-friend.log`）、**396/0**（`logs/phase4-regress-admin.log`）；仅把脚本中 50MiB/2GiB 回退默认值与文案改为新默认，安全断言未削弱 |
+| **第 4 期 · 本地运行态** | `stop.ps1` → `build.ps1` → `start.ps1`；本地 MySQL 3307 执行 `sql/03_phase4_media_processing.sql` | 构建成功；**PID 23936**（`logs/backend.pid`；start.ps1 已修品牌改名后的“启动完成”匹配）；迁移后旧 1 条素材 `READY`、`original_size` 回填；本地 `.env`：`MEDIA_PROCESSING_ENABLED=false`、上限 20MiB/1GiB/1GiB/1090519040、`TRAFFIC_STATE_FILE=F:/AAALife-dev/state/traffic.json`（文件当前不存在→available=false） |
 | **构建/启动（第 3 期管理员）** | stop 旧 26028 → `build.ps1` → `start.ps1`（PID 17516）；HIGH 限流修复后再次 stop 17516 → build → start | 成功；当前 jar **31,748,691B @ 17:24:43**；**PID 21548**（17:24:44 启动，端口 8080，`logs/backend.pid`=21548） |
 | **第 3 期管理员 API 独立验收（lead 脚本）** | `python scripts/admin_smoke_test.py`（208 项；含新增 Unicode 等价用户名用例） | **208/208 通过**（`logs/admin-lead-run3.log`；报告 `test-results/admin-api-report.json`；含 `Ádm…C` 5 次 40120 → canonical 同 XFF 42920 → 换 XFF 40120） |
 | **第 3 期管理员端到端（自写）** | `node scripts/admin-smoke.mjs`（396 项） | **PASS=396, FAIL=0**（`logs/admin-smoke-run2.log`；安全修复后；覆盖见下） |
@@ -397,3 +403,83 @@ backend/
     - 分页为 count + LIMIT/OFFSET 手动实现，最大 size=100；好友关系只按 `user_id<friend_id` 取一行（每对唯一），total 为去重对数；`friend_apply` 显示全部历史状态。keyword trim 后 ≤100、字面量转义 `%`/`_`/`\`；可选空串筛选视同未传（`sort=` 默认 NEWEST）是对前端“全部”的友好处理，非契约偏离；其余非法参数 40001。
     - 管理员接口数据最小化：按契约返回 email（`AdminUserBriefVO`/`AdminUserVO`），不返回 password_hash/token_version/storage_key/avatar_path；`AdminProfileVO` 含管理员 email。详情不检查磁盘（与第 1 期一致），stream/download 磁盘缺 40404；管理员媒体流/下载复用原 Range 与文件定位代码，仅 Cache-Control 覆盖 no-store（普通用户仍 private, no-cache）。
     - 普通用户凭据在管理员入口尝试会被计入该普通用户 `uid:<id>` 的限流计数（账号级 20 次会锁其**管理员入口**尝试）；不影响普通 `/api/auth/**` 登录（已实测普通用户 token/refresh 正常）。`ADMIN_LOGIN_GLOBAL_MAX_ATTEMPTS` 等 4 个 env 仅在 backend `application.yml`/`AppProperties` 配置，`.env.example` 待 lead 补；`.env` 未改，默认生效。
+
+## 11. 第 4 期（媒体压缩流水线 + 管理员服务器资源/告警 + 注册欢迎邮件）
+
+> 契约：`F:/AAALife-dev/phase4_contract.md` 的 B/C/D 后端部分。第 4 期默认 `MEDIA_PROCESSING_ENABLED=true`；本地 ignored `.env` 已设为 `false`（legacy：上传直接 READY，旧回归可跑）；**本地 `.env` 同时把 `IMAGE_MAX_BYTES=20971520`、`VIDEO_MAX_BYTES=1073741824`、`UPLOAD_HARD_MAX_BYTES=1073741824`、`UPLOAD_HARD_MAX_REQUEST_BYTES=1090519040`、`TRAFFIC_STATE_FILE=F:/AAALife-dev/state/traffic.json` 更新为第 4 期值；已提交的 `.env.example` 默认 `MEDIA_PROCESSING_ENABLED=true`**。生产 `.env` 由 lead 配置，生产迁移由 lead 执行。
+
+### 11.1 数据库（`sql/01_schema.sql` 新库 + `sql/03_phase4_media_processing.sql` 旧库迁移）
+
+- `media` 新增：`process_status ENUM('PENDING','PROCESSING','READY','FAILED') NOT NULL DEFAULT 'READY'`、`original_size BIGINT UNSIGNED NULL`、`width INT UNSIGNED NULL`、`height INT UNSIGNED NULL`、`duration_ms BIGINT UNSIGNED NULL`、`process_error VARCHAR(255) NULL`、`processed_at DATETIME NULL`、`process_started_at DATETIME NULL`、`KEY idx_media_process (process_status, id)`。
+- `03_phase4_media_processing.sql`：旧库停服备份后执行一次（含 `USE media_share;` 的 `ALTER TABLE`，随后把旧行 `original_size` 回填为 `file_size`；`process_status` 列默认 READY）。**不可重复执行**。新库直接 `01_schema.sql` 即带全部列，无需 03。
+- 本地 MySQL 3307 已执行 03（旧 1 条素材 READY、original_size 已回填）；迁移未改动旧列/旧数据。
+
+### 11.2 配置（`application.yml` ↔ `AppProperties.Media/Monitor/Email.feedbackEmail`）
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `MEDIA_PROCESSING_ENABLED` | `true` | false=legacy（上传直接 READY、不启动 worker/不轮询） |
+| `MEDIA_FFMPEG` / `MEDIA_FFPROBE` / `MEDIA_CONVERT` / `MEDIA_IDENTIFY` | `ffmpeg` / `ffprobe` / `convert` / `identify` | 生产 Linux 命令名（ImageMagick 6 `convert`/`identify`） |
+| `MEDIA_IMAGE_MAX_EDGE` | `1920` | 图片长边上限（`-resize 1920x1920>` 只缩不放） |
+| `MEDIA_VIDEO_MAX_LONG_EDGE` / `MEDIA_VIDEO_MAX_SHORT_EDGE` | `1920` / `1080` | 横屏/方形 1920x1080，竖屏 1080x1920 |
+| `MEDIA_VIDEO_MAX_FPS` | `30` | 仅源 fps **> 30** 时 `fps=30`（24fps 不升帧） |
+| `MEDIA_VIDEO_CRF` / `MEDIA_VIDEO_PRESET` / `MEDIA_VIDEO_AUDIO_BITRATE` | `25` / `medium` / `128k` | libx264 High/yuv420p；AAC 128k/48kHz/2ch（仅有音轨） |
+| `MEDIA_IMAGE_JPEG_QUALITY` / `MEDIA_IMAGE_WEBP_QUALITY` | `86` / `84` | PNG `png:compression-level=9`；GIF `-coalesce -layers Optimize` |
+| `MEDIA_PROCESS_POLL_MS` | `2000` | worker 轮询间隔 |
+| `MEDIA_IMAGE_TIMEOUT_SECONDS` / `MEDIA_VIDEO_TIMEOUT_SECONDS` | `120` / `43200` | 防卡死；视频不限时长（12h 超时） |
+| `MEDIA_PROCESS_TMP_DIR` | `${MULTIPART_TEMP_DIR}/processing` | 处理临时目录；启动/结束清理 `banmu-media-*`/`banmu-cmd-*` |
+| `FEEDBACK_EMAIL` | `1272183319@qq.com` | 欢迎邮件/告警邮件展示的反馈邮箱 |
+| `TRAFFIC_STATE_FILE` | `/opt/banmu/state/traffic.json` | lead 的 `traffic_meter.py` 状态文件；不存在→`available:false` |
+| `STORAGE_WARN_PERCENT` / `STORAGE_CRITICAL_PERCENT` | `80` / `90` | 存储告警阈值（`>=`） |
+| `TRAFFIC_WARN_PERCENT` / `TRAFFIC_CRITICAL_PERCENT` | `80` / `90` | 流量告警阈值（`>=`，仅 available 时） |
+| `ALERT_EMAIL` | `1272183319@qq.com` | 告警收件人 |
+| `ALERT_COOLDOWN_MINUTES` / `ALERT_CHECK_INTERVAL_MS` | `360` / `300000` | 冷却 6h；每 5 分钟检查，启动后首轮 30s |
+| `APP_VERSION` | `1.0.0` | 仅 `/api/admin/system` 展示 |
+
+`application.yml` 中 `app.media.*` / `app.monitor.*` 已用 `${ENV:default}` 显式映射；`start.ps1` 的启动完成匹配改为 `(AAALife|半亩) 后端启动完成`（品牌改名后原脚本会误报未就绪，实际已启动）。
+
+### 11.3 上传 / 状态机 / 访问语义
+
+- 上传：校验 → 落盘 → DB 插入（`process_status=PENDING`、`original_size=file_size=原大小`）→ 立即返回 `MediaVO`（200，`processStatus:"PENDING"`），**不阻塞转码**。`MEDIA_PROCESSING_ENABLED=false` 时直接 `READY`、`originalSize=fileSize`、`processedAt=now`、不启动 worker/不轮询（legacy 旧回归）。
+- 状态机：`PENDING → PROCESSING → READY | FAILED`；worker 用 `UPDATE ... WHERE id=? AND process_status='PENDING'` 原子认领；写回前重新 `selectById` 校验行存在且仍为 PROCESSING（删除/编辑并发安全）；失败/成功都用 `WHERE process_status='PROCESSING'` 条件更新。删除后 worker 不写回并清理临时产物；文件先替换、DB 后更新，DB 未命中时清理刚写入的文件。
+- 单机 worker：`MediaProcessingWorker` 两个 `@Scheduled(fixedDelay=MEDIA_PROCESS_POLL_MS)` 方法（图片/视频各一），fixedDelay 串行 → **图片 1 并发、视频 1 并发、总并发 2**；`SchedulingConfig` 的 `ThreadPoolTaskScheduler` 池大小 4（两条媒体轮询 + 告警检查 + 余量），长视频不阻塞图片/告警。启动时把遗留 `PROCESSING` 全部重置 `PENDING` 并清理处理临时目录；关闭中断时强杀 ffmpeg/convert，不标 FAILED（下次启动重置重跑）。
+- 图片：`convert in -auto-orient [-coalesce] -resize 1920x1920> -strip [格式参数] out`；JPEG q86 / WebP q84 / PNG `png:compression-level=9` / GIF `-coalesce -layers Optimize`；`identify -ping -format "%w %h\n"` 校验输出宽高（≤长边 1920）；**原图本就在 1920 内且压缩产物更大时保留原文件（只存一份）**；否则以压缩产物替换 storage_key 文件。格式/MIME/原名不变。
+- 视频：`ffprobe -v error -print_format json -show_format -show_streams` 取首路非封面视频流宽高/fps/时长/是否有音轨；目标尺寸：横屏/方形 `fit 1920x1080`、竖屏 `fit 1080x1920`、只缩不放、奇数宽高向下取偶（H.264 yuv420p 要求）；仅 `fps>30` 加 `fps=30`；`-map 0:v:0`，有音轨才 `-map 0:a:0?` + `-c:a aac -b:a 128k -ar 48000 -ac 2`（无音轨 `-an`）；`-c:v libx264 -preset medium -crf 25 -profile:v high -pix_fmt yuv420p -movflags +faststart -map_metadata -1 -map_chapters -1 -nostdin`；输出 MP4，`ffprobe` 复检最终宽高/时长并校验尺寸上限；`mime_type=video/mp4`、`original_name` 扩展名改 `.mp4`（`demo.webm`→`demo.mp4`）、`storage_key` 不变；写 `width/height/duration_ms`。
+- 失败：`process_status=FAILED`、`process_error` 简短安全文案（≤255，如「视频转码失败，请稍后重试」「视频处理超时，请稍后重试」「图片处理结果校验失败，请稍后重试」；stderr/路径只进日志）、`processed_at=now`；**删除原文件**释放磁盘；保留 DB 行。失败日志带 `mediaId/type/stage/耗时/size/error/stderrTail`（stderr 尾部 ≤8KB）。
+- 日志：开始/完成带 `mediaId/type/耗时ms/size 前后/dims`；失败带 stderr 尾部。`log.info("素材处理完成 ...")` / `log.warn("素材处理失败 ...")`。
+- 访问：`MediaProcessAccessPolicy`（纯函数）——先 `MediaPermissionService.assertCanView`（保持 40402/40100/40301 原语义），再判状态：**非 owner/admin 且非 READY → 40402**（隐藏存在性；对 PUBLIC/FRIENDS 可见者生效）；**owner/admin 非 READY → PENDING/PROCESSING: 40930「素材正在处理中，请稍后再试」；FAILED: 40931「素材处理失败，请删除后重新上传」**。`getDetail`、`openContent`（含管理员 stream/download）共用同一判定。列表：owner 全部状态；游客/好友/非 owner 仅 READY；管理员素材 API 不过滤。PATCH/DELETE 仍 owner-only，非 READY 也可操作。`MediaVO` 末尾新增 `processStatus/originalSize/width/height/durationMs/processedAt`，**不含 processError**；`AdminMediaVO` 末尾同上 + `processError`；`AdminQueryMapper.MEDIA_SELECT` 已加新列。
+- `ErrorCode` 新增：`MEDIA_PROCESSING(40930, 409, "素材正在处理中，请稍后再试")`、`MEDIA_PROCESS_FAILED(40931, 409, "素材处理失败，请删除后重新上传")`。
+
+### 11.4 管理员服务器资源 + 告警（`GET /api/admin/system`）
+
+- `AdminController.system()`：类级 `@AdminApi`（游客 40100、普通用户 40300、管理员 Bearer/Cookie 200）、只读 GET、显式 `Cache-Control: no-store`（拦截器兜底）。不返回磁盘路径、环境变量、密钥或 traffic 原始 `interfaces`。
+- 响应结构：`generatedAt`（全站统一 `yyyy-MM-dd HH:mm:ss` 格式；前端 `formatSystemTime` 兼容 `T`/空格）、`serverCount=1`、`server{hostname,os,kernel,architecture,cpuModel,cpuCores,loadAverage[3],uptimeSeconds,javaVersion,appVersion}`、`memory{totalBytes,usedBytes,availableBytes,usedPercent,swapTotalBytes,swapUsedBytes,swapUsedPercent}`、`storage{totalBytes,usedBytes,freeBytes,usedPercent,uploadsBytes,uploadsFiles}`、`traffic{available,usedBytes,quotaBytes,remainingBytes,usedPercent,cycleStart,cycleEnd,measuredAt,source,note}`、`thresholds{...}`、`alerts[{key,level,title,message,percent,thresholdPercent,remainingBytes}]`。
+- Linux：`/etc/os-release`、`/proc/sys/kernel/osrelease`、`/proc/cpuinfo`、`/proc/loadavg`、`/proc/uptime`、`/proc/meminfo`（MemAvailable 优先）；非 Linux（Windows 本地）回退 `os.name`、`OperatingSystemMXBean`、`RuntimeMXBean`，不会报错。`storage` 用 `Files.getFileStore(uploadDir)` 的 total/usable（used=total-usable，free=usable，1 位小数）；`uploadsBytes/uploadsFiles` 遍历 uploads 目录并缓存 30s（上传/删除/处理完成/失败时主动失效缓存，避免管理台看到陈旧计数）。`traffic` 只白名单映射 lead 的状态文件字段；文件缺失/损坏/`usedBytes` 缺失 → `available:false`、数值 0、时间为 null、`note` 说明原因（仍 200）。
+- 告警：`storage` percent ≥ 80 → WARNING（`存储空间不足`）、≥ 90 → CRITICAL（`存储空间严重不足`）；`traffic` 同理（`流量使用接近上限` / `流量使用即将超限`），仅 available 时；`alerts` 顺序固定 storage → traffic；无告警 `[]`；阈值/percent 使用原始值比较（`>=`），响应 percent 保留 1 位。
+- 定时邮件（`SystemAlertNotifier`，`@Scheduled(initialDelay=30000, fixedDelay=${app.monitor.alert-check-interval-ms})`）：SMTP 关闭只清理冷却状态、不发信；有告警逐条向 `ALERT_EMAIL` 发信（主题 `[半亩告警] 存储空间不足（WARNING）`；正文含当前百分比/阈值/剩余/检测时间/建议/华为云提示）；`AlertCooldown` 内存态：同 key 同 level 在 360 分钟内不重发，WARNING↔CRITICAL 切换立即发（切回也立即），告警恢复清空该 key 状态（再次告警立即发）；**发送成功才 markSent**，失败只 log、下轮重试；重启后内存冷却清空，可重发（契约允许）。
+
+### 11.5 注册欢迎邮件
+
+- `AuthService.register`：user 插入 + 验证码已消费后，注册 `TransactionSynchronization.afterCommit`（事务未提交/回滚不发信；`issueSession` 失败回滚也不发信）→ `MailSenderService.sendWelcomeEmail(email, username, nickname)`；无事务上下文（单测）直接调用。`afterCommit` 回调与 `MailSenderService` 双层 catch，**任何 SMTP 异常/超时/未配置都不影响注册成功**。
+- `MailSenderService.sendWelcomeEmail`：`SMTP_ENABLED=false` → 只记 `[AAALIFE_WELCOME_EMAIL] 跳过（SMTP_ENABLED=false）`，不访问 `JavaMailSender`；开启时 `MimeMessageHelper(mime, true, "UTF-8")`，主题 `欢迎来到半亩 · 一封写给你的小信`，HTML + 纯文本备用；失败 `log.warn` 吞掉。`WelcomeEmailComposer` 纯函数提供文案：感谢注册/支持、试运行声明、奇怪问题欢迎吐槽/建议、`1272183319@qq.com`（`mailto:` + 可见文本）、「半亩方塘一鉴开，天光云影共徘徊」、安静/私密/只与重要的人分享日常影像/把日常收进一册温柔里、底部「半亩 · 试运行中」；昵称/用户名/反馈邮箱在 HTML 中全部 `HtmlUtils.htmlEscape`，纯文本不转义、不含 HTML 标签；品牌只写「半亩」。
+- 验证码邮件与 `[AAALIFE_EMAIL_CODE]` 标记未改动。告警邮件 `sendAlertEmail(to, alert, detectedAt)` 单独用 `SimpleMailMessage`，SMTP 关闭/失败返回 false 且不抛。
+
+### 11.6 错误码与契约偏差/未验证项
+
+- 新增错误码仅 40930 / 40931（见上）；旧错误码/旧安全断言未改。上传规则字段未增删，仅默认上限按契约更新（`/api/meta/upload-rules` 的 `videoMaxBytes=1073741824`；`.env` 覆盖时仍以 env 为准）。
+- **判定顺序**：详情/stream/download 先做可见性鉴权（资源不存在 40402；游客看私有 40100；非好友看 FRIENDS 40301），再判处理状态。因此契约「非 READY 时非 owner → 40402」对**本来可见**的非 owner（游客/好友看 PUBLIC/FRIENDS）成立；对无权查看者仍保留原 40100/40301，不因 PENDING 额外暴露存在性。管理员与 owner 的 40930/40931 完全按契约。
+- **保留原文件的例外**：原图长边 ≤1920 且压缩产物比原文件更大时保留原文件（契约允许，仍只存一份；这类小图不会做 EXIF strip，浏览器按原图显示；若希望一律去 EXIF 可把该策略改为始终用压缩产物）。视频不做「更大则保留原文件」（原视频必须转码为 H.264 MP4，契约未给该例外）。
+- **`process_error` 文案**为固定安全文案（不含 stderr）；stderr 尾部只进日志，日志可能含内部 storage_key 路径（非用户敏感信息）。
+- **未验证（本机 Windows 无 ffmpeg/ImageMagick，真实处理由 lead 在生产 Linux 验证）**：真实 `convert`/`identify`/`ffmpeg`/`ffprobe` 命令执行与产物（JPEG/WebP/PNG/GIF/MP4/WebM、竖屏/旋转、无音轨/有音轨、fps=24/30/60、超 1920 缩放、保留原文件分支、失败/超时/重启恢复/并发长视频+图片）。本机已用纯逻辑单测覆盖命令参数、尺寸/fps 计算、ffprobe/identify 解析、状态访问规则、告警阈值/cooldown、欢迎邮件转义/跳过、`AuthService` afterCommit 与 SMTP 失败不影响注册；`phase4-smoke.mjs` 用 legacy 模式 + SQL 手置状态验证 HTTP 访问语义/管理台接口/流量告警（不依赖 ffmpeg）。
+- **`/api/admin/system` 的 storage 百分比**按 `FileStore.getUsableSpace()`（非 `getFreeSpace`，与契约 usable 一致），可能因 root 保留块略低于 `df` 显示；本地/生产以系统为准。`traffic.usedPercent` 直接采用 lead 文件值（缺省才用 used/quota*100 计算并封顶 100），`remainingBytes` 取文件值并 `max(0,...)`。
+- **`generatedAt` 格式**沿用全站 `LocalDateTime` 序列化（空格分隔），不是契约示例中的 `T`；前端 `formatSystemTime` 同时接受 `T`/空格。若验收严格按 ISO `T` 可改该字段为 String。
+- 欢迎邮件/告警邮件真实 SMTP 投递（QQ 邮箱授权码/IMAP）未在本地验证（本地 `.env` `SMTP_ENABLED=false`），由 lead 在生产验证；本地已验证 SMTP=false 跳过日志、mock 发送成功/失败路径与 HTML+纯文本 multipart/转义。
+- 真实 1GiB 视频上传/12h 超时未本机压测；本次按契约把默认上限改为 1GiB / 1GiB+16MiB（本地 `imageMaxBytes` 实测 20MiB；旧回归中 20MiB+1 拒绝用例已跑通）。
+- 本地 `.env` 已被本 agent 设置 `MEDIA_PROCESSING_ENABLED=false` 并更新 4 个上限 + `TRAFFIC_STATE_FILE=F:/AAALife-dev/state/traffic.json`（该文件为 ignored，不提交）；`.env.example` 默认仍 `true`（新配置已补齐）。
+
+### 11.7 第 4 期测试（本地）
+
+- `mvn test`（JUnit 5，纯逻辑不连 DB/SMTP/ffmpeg）：**62/62 通过** —— `MediaCommandBuilderTest`(19)、`MediaProbeParserTest`(7)、`MediaProcessAccessPolicyTest`(8)、`SystemAlertRulesTest`(11)、`WelcomeEmailComposerTest`(6)、`MailSenderServiceTest`(6)、`AuthServiceWelcomeEmailTest`(5)。覆盖：命令参数/尺寸/fps/格式质量、ffprobe/identify 解析、状态访问规则与 40930/40931/40402、告警阈值/顺序/文案与 cooldown（同 level 抑制、切换立即、恢复清空、失败不记）、欢迎邮件内容/转义/跳过、SMTP 失败不抛出、注册事务 afterCommit 才发信。
+- `node backend/scripts/phase4-smoke.mjs`（本地 legacy 模式，真实 HTTP + MySQL + 日志；不依赖 ffmpeg）：**72/72 通过**（`logs/phase4-smoke-run1.log`）。覆盖列表状态过滤、详情/stream/download 全规则、admin 素材 processError 与 stream 40930/40931、PATCH/DELETE 非 READY、`/api/admin/system` 权限/no-store/结构/traffic 缺失/85% WARNING/92% CRITICAL/50% 无告警、无敏感信息、欢迎邮件 SMTP=false 跳过日志；自动清理 `p4test_*` 与恢复 traffic 文件。
+- 旧回归（legacy 模式：`MEDIA_PROCESSING_ENABLED=false`，新上限 20MiB/1GiB）：`smoke-test.mjs` **477/0**、`security-regression.mjs` **94/0**、`friend-smoke.mjs` **268/0**、`admin-smoke.mjs` **396/0**，全部通过（日志 `logs/phase4-regress-*.log`）；旧测试仅把 50MiB/2GiB 回退默认值与文案改为新默认，安全断言未削弱。`phase4-smoke` 先跑（72/0），旧回归随后依次跑；`admin-smoke` 会 logout 管理员（按既有约定）。
+- 真实媒体处理（ffmpeg/ImageMagick、1GiB、重启恢复、图片/视频并发）由 lead 在生产 Linux 验证；建议检查 worker 日志 `素材处理开始/完成/失败`、`PROCESSING→PENDING 重置数` 与 `media` 行字段。
