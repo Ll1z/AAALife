@@ -52,7 +52,9 @@ public interface AdminQueryMapper {
     @Select("SELECT COUNT(*) FROM media WHERE media_type = 'VIDEO'")
     long countVideoMedia();
 
-    @Select("SELECT CAST(COALESCE(SUM(file_size), 0) AS SIGNED) FROM media")
+    @Select("SELECT CAST(COALESCE(SUM(file_size "
+            + "+ CASE WHEN playback_key IS NOT NULL AND playback_key <> storage_key THEN COALESCE(playback_size, 0) ELSE 0 END "
+            + "+ COALESCE(cover_size, 0)), 0) AS SIGNED) FROM media")
     long sumMediaBytes();
 
     @Select("SELECT COUNT(*) FROM media WHERE visibility = 'PUBLIC'")
@@ -139,6 +141,15 @@ public interface AdminQueryMapper {
         private Long durationMs;
         private String processError;
         private LocalDateTime processedAt;
+        private String playbackKey;
+        private Long playbackSize;
+        private Integer playbackWidth;
+        private Integer playbackHeight;
+        private String coverKey;
+        private Long coverSize;
+        private String coverMime;
+        private Integer coverWidth;
+        private Integer coverHeight;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;
     }
@@ -150,6 +161,10 @@ public interface AdminQueryMapper {
             + "m.process_status AS process_status, m.original_size AS original_size, "
             + "m.width AS width, m.height AS height, m.duration_ms AS duration_ms, "
             + "m.process_error AS process_error, m.processed_at AS processed_at, "
+            + "m.playback_key AS playback_key, m.playback_size AS playback_size, "
+            + "m.playback_width AS playback_width, m.playback_height AS playback_height, "
+            + "m.cover_key AS cover_key, m.cover_size AS cover_size, m.cover_mime AS cover_mime, "
+            + "m.cover_width AS cover_width, m.cover_height AS cover_height, "
             + "u.id AS owner_id, u.username AS owner_username, u.nickname AS owner_nickname, "
             + "u.email AS owner_email, u.avatar_path AS owner_avatar_path "
             + "FROM media m JOIN user u ON u.id = m.user_id ";

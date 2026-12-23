@@ -1,4 +1,4 @@
-# 半亩 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台 + 第 4 期媒体处理状态 / 服务器资源）
+# 半亩 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台 + 第 4 期媒体处理状态 / 服务器资源 + 第 4b 期流畅播放 / 封面）
 
 > **开源仓库说明**：本仓库不包含 `.npmrc` 的本机缓存配置（原 `cache=F:/AAALife-dev/npm-cache` 已随 `.npmrc` 一起 gitignore）；克隆后 `npm install` 使用默认缓存即可，本机可用 `npm_config_cache` 环境变量覆盖。下文出现的 F 盘路径均为本机实测环境示例。
 
@@ -11,6 +11,8 @@
 第 3 期新增**独立管理员后台**：`/admin/login` 与 `AdminLayout` 下的 `/admin`（概览）、`/admin/users`、`/admin/media`（含 PRIVATE、图片/视频预览与下载）、`/admin/friends`；深墨 / 暖金 / 纸感视觉、独立 admin store/axios/refresh/守卫，不复用普通用户会话，用户前台不提供任何管理台入口。
 
 第 4 期新增**媒体异步处理状态**与**服务器资源监控**：上传成功后素材进入 `PENDING → PROCESSING → READY / FAILED`；本人主页卡片、上传弹窗与预览按状态展示并静默轮询，非 READY 禁止预览 / 播放 / 下载（40930 / 40931 友好提示）；管理员素材页展示处理状态 chip、失败原因与轮询，非 READY 禁用预览 / 下载；管理台新增 `/admin/system`（服务器数量、基础信息、内存、磁盘、流量估算、阈值、告警）与全局告警条，导航新增「服务器」；上传大小仍由 `/api/meta/upload-rules` 驱动（视频 1 GiB 兜底，上传请求 `timeout: 0`）。
+
+第 4b 期新增**流畅播放 / 封面**：新视频默认提供 720p 流畅播放版（`streamUrl`）与 1080p 高清主文件（`downloadUrl`），`MediaVO`/`AdminMediaVO` 追加 `playbackSize`、`coverUrl`；**卡片彻底移除 `<video>`、首帧 seek 与悬停自动播放**，改用 `coverUrl` 封面（视频 / 图片）或静态占位，列表阶段绝不请求 `stream`；点击打开预览弹窗后才加载视频流。支持 `.mov`（含 H.264 / HEVC）上传（以 `/api/meta/upload-rules` 动态返回为准，默认兜底含 `mov` / `video/quicktime`）。
 
 ---
 
@@ -94,7 +96,7 @@ frontend/
       ├─ ProfileHero.vue     # 主页头部：封面、头像上传、资料、复制主页、退出、游客 CTA；第 2 期好友操作区（4 状态）
       ├─ HeroCover.vue       # 原创 SVG 风景封面（5 套配色按用户名稳定取色）
       ├─ UserAvatar.vue      # 头像 + 加载失败文字头像回退
-      ├─ MediaCard.vue       # 素材卡片：lazy 图片 / 视频首帧与悬停静音预览、三档快捷改权限、编辑/删除/下载
+      ├─ MediaCard.vue       # 素材卡片：第 4b 期封面（视频/图片 coverUrl，旧图 streamUrl；旧视频静态占位，绝不加载 <video>）、三档快捷改权限、编辑/删除/下载
       ├─ VisibilityPicker.vue / VisibilityIcon.vue  # 三档可见范围选择器（PA 键盘方向键、radio 语义）
       ├─ PreviewDialog.vue   # 图片/视频预览：左右分栏、← → 切换、信息、下载、关闭销毁
       ├─ UploadDialog.vue    # 批量上传：规则、预校验、逐条可见范围、并发 2、进度、失败重试
@@ -105,7 +107,7 @@ frontend/
       └─ admin/
          ├─ AdminPagination.vue # 管理台深墨/暖金分页（桌面页码 + 手机第 x/y 页 + 总数）
          ├─ AdminState.vue      # 管理台深色空态 / 筛选无结果 / 错误态
-         └─ AdminMediaPreview.vue # 素材只读预览弹窗（图片/视频 admin streamUrl、元信息、下载原文件、失败重试、焦点/滚动/Esc）
+         └─ AdminMediaPreview.vue # 素材只读预览弹窗（封面 poster、图片/视频 admin streamUrl、播放说明、元信息、下载原文件、失败重试、焦点/滚动/Esc）
 ```
 
 ---
@@ -141,7 +143,7 @@ frontend/
 - 本人（以后端 `profile.isSelf` + 当前登录用户一致为准，仅控制 UI）：封面、头像（可点击相机图标更换，`POST /api/users/me/avatar`，50 MiB / jpg·jpeg·png·gif·webp 前端预校验 + 上传进度）、昵称、@username、简介、注册时间、主页地址；编辑资料弹窗（昵称/简介/头像，`PATCH /api/users/me` 后同步 Pinia 与顶部栏）、复制主页地址（Clipboard API + `execCommand` 降级）、退出登录（`POST /api/auth/logout`，待在当前公开主页并立即清空旧列表、以游客视角重载）、上传按钮。
 - 他人 / 游客：只展示资料与后端返回的素材，不渲染上传/编辑/删除/改权限/可见范围控件；游客顶部与 hero 都有登录/注册入口；预览与下载可用（是否可下载由后端判定）。
 - 筛选（全部/图片/视频）、排序（最新上传/最早上传）、分页（`page`/`size=12`）全部同步 URL query，支持直达、刷新保持与浏览器前进后退；切换筛选/排序重置到第 1 页；删除/登录态切换导致空页时自动回退有效页；`?page=99` 这类越界页码自动清理并回第 1 页。
-- 素材卡片：图片 `<img loading="lazy" :src="streamUrl">`；视频 `<video preload="metadata" muted playsinline :src="streamUrl">` 展示首帧 + 播放标识，桌面端悬停静音预览（`prefers-reduced-motion` 下不自动播放），点击打开预览；首帧加载失败有「重新加载」兜底。
+- 素材卡片（第 4b 期）：**卡片内不再出现 `<video>`、不做首帧 seek、不悬停自动播放**。图片 / 视频均优先用 `coverUrl` 做封面（`<img loading="lazy" decoding="async">`）；旧图片无 cover 时回退 `streamUrl` 旧逻辑；旧视频无 cover（如 id17/id18）显示静态占位 + 播放图标，**绝不请求 stream**；封面加载失败有「重新加载」兜底（视频无封面不触发）。点击卡片封面 / 预览按钮打开 `PreviewDialog` 后才创建 `<video>` 并请求 `streamUrl`。
 - 每条素材：预览、下载（`downloadUrl` 原生 `<a download>`，同源 Cookie）、本人快速改可见范围（三档下拉，`PATCH` 携带完整 `title/description/visibility`）、编辑弹窗（标题/描述/可见范围，空标题前端拦截）、删除（`ElMessageBox` 二次确认，取消无请求；`DELETE` 后刷新/回退页码）。
 - 本人列表不做任何 visibility 二次过滤；游客/非好友看到的集合完全以后端返回为准（E2E 已对照后端 API 验证：本人 12 件 / 游客与他人 9 件）。
 - 状态：首屏骨架屏、列表切换骨架、空态（本人无作品 / 筛选无结果 / 他人或游客无公开作品）、40401 404 插画空态、网络错误重试态、列表局部错误态、文档标题随昵称变化。
@@ -167,22 +169,22 @@ frontend/
 - **独立会话与 HTTP**：`stores/admin.ts` + `api/admin.ts`；`admin accessToken` 只存内存，不写 localStorage/sessionStorage；独立 `adminHttp`（baseURL `/api`、withCredentials、Bearer admin token 注入、401 单飞 admin refresh 重试、失败清 session 并由 bridge 跳 `/admin/login?redirect=...`）；`POST /api/admin/auth/refresh` 使用裸 axios（凭 `admin_refresh_token` Cookie，Path=/api/admin/auth）；`/admin/auth/login|refresh|logout` 不附旧 Bearer、不触发自动刷新/循环；普通用户 `accessToken`/`auth store` 不参与 admin 鉴权。管理员 `admin_access_token` Cookie（Path=/api/admin）仅用于 admin API 与 stream/download；`admin_refresh_token` 仅用于 `/api/admin/auth`。退出：`POST /admin/auth/logout` → 清 admin store → `/admin/login`（后端清 Cookie 并撤销 refresh）。
 - **路由与守卫**：`/admin/login` 公开；已登录管理员访问 login → 安全 redirect（只接受 `/admin` 开头站内路径，排除 `/admin/login`、外部地址、反斜杠、控制字符）或 `/admin`；`/admin/**` 要求管理员登录：游客/普通用户 → `/admin/login?redirect=<fullPath>`，登录成功安全回跳；直接进入 `/admin/**` 时 main.ts 不启动普通用户 `auth.initialize()`，进入 `/admin/**` 先 `adminStore.initialize()`（POST `/api/admin/auth/refresh`）；普通路由的第 1/2 期 `auth.initialize()` 与守卫逻辑保持不变。
 - **AdminLoginView**：管理员用户名 + 密码（可切换显示）；`40120` 显示统一错误「管理员用户名或密码错误」；`42920` 显示服务端 message + `retryAfterSeconds` 倒计时并禁用提交；`40001 fieldErrors` 定位字段；成功后安全回跳；不显示注册/找回密码，不展示默认管理员账号/密码，无 query 密码；保留「返回用户版」；按钮 busy 防重。
-- **AdminOverviewView**：`GET /api/admin/overview` 全部字段（用户总数/普通用户/管理员/7 日新增、素材总数/图片/视频/占用空间、公开/仅好友/私密、好友对数、待处理/总申请数、服务器时间原值与中文格式）；最近上传 5 条（`GET /api/admin/media?page=1&size=5&sort=NEWEST`，缩略/类型/标题/所属用户/时间/可见性，可预览）；快捷入口（用户总览 / 全部素材 / 好友关系）；刷新按钮；首屏骨架、总览失败错误重试、局部刷新失败行内提示 + 重试。
+- **AdminOverviewView**：`GET /api/admin/overview` 全部字段（用户总数/普通用户/管理员/7 日新增、素材总数/图片/视频/占用空间、公开/仅好友/私密、好友对数、待处理/总申请数、服务器时间原值与中文格式）；最近上传 5 条（`GET /api/admin/media?page=1&size=5&sort=NEWEST`，缩略/类型/标题/所属用户/时间/可见性，可预览）；快捷入口（用户总览 / 全部素材 / 好友关系）；刷新按钮；首屏骨架、总览失败错误重试、局部刷新失败行内提示 + 重试。**第 4b 期漏网点补改**：最近上传缩略图统一走 `recentThumbSrc/Kind` —— READY 且有 `coverUrl`（图片 + 视频）用 admin `/api/admin/media/{id}/cover`；旧图片无 cover 回退 admin `streamUrl`（原行为）；旧视频无 cover 用图标 fallback；非 READY（PENDING/PROCESSING/FAILED）不请求 cover / stream（图标占位）；`failedThumbs` 保留，封面或旧图缩略图失败后直接图标 fallback、**不回退 stream**（避免二次请求）；行新增 `data-media-id`、`data-process-status`，缩略新增 `.recent-row__thumb[data-thumb="cover|stream|placeholder|processing|failed"]`。
 - **AdminUsersView**：`GET /api/admin/users`，搜索（用户名/昵称/邮箱，`keyword`）、分页（`page`，`size=20`）同步 URL；列：头像/昵称/@username/邮箱/角色徽章/素材数/好友数/注册时间/查看素材；点击「查看素材」→ `/admin/media?userId=<id>`；桌面 table + ≤760 移动端卡片；只读（无编辑/禁用/删除）；骨架/空态/筛选空态/错误重试。
-- **AdminMediaView**：`GET /api/admin/media`；关键词、所属用户（从用户页带入 `userId`，显示含昵称/ID 的 chip 可清除）、可见性（全部/PUBLIC/FRIENDS/PRIVATE）、类型（全部/图片/视频）、排序（最新/最早）、分页全部同步 URL（`keyword/userId/visibility/type/sort/page`，刷新保持）；**管理员可见全部三档（含 PRIVATE）**；卡片展示缩略图（图片 admin `streamUrl` `<img>`，视频占位/提示）、标题、类型/大小、可见性 chip、所属用户、上传时间；操作「预览」「下载原文件」；`清空全部筛选` 在任意筛选/排序生效时出现。只读：无上传/编辑/删除按钮。
-- **AdminMediaPreview**：只读弹窗（`role=dialog`、`aria-modal`），图片 `<img :src="streamUrl">` / 视频 `<video controls playsinline preload="metadata" :src="streamUrl">`，依赖 `admin_access_token` Cookie（Path=/api/admin）访问 `/api/admin/media/{id}/stream`；显示标题、描述、所属用户（头像/昵称/@username/邮箱，可跳该用户素材）、ID、类型/MIME、可见性、文件大小、原始文件名、上传/更新时间；「下载原文件」用 `downloadUrl`；图片/视频加载失败均有「重新加载」；遮罩/关闭按钮/Esc 关闭，打开锁 body 滚动并管理焦点；桌面两栏、移动端上下堆叠。
+- **AdminMediaView**：`GET /api/admin/media`；关键词、所属用户（从用户页带入 `userId`，显示含昵称/ID 的 chip 可清除）、可见性（全部/PUBLIC/FRIENDS/PRIVATE）、类型（全部/图片/视频）、排序（最新/最早）、分页全部同步 URL（`keyword/userId/visibility/type/sort/page`，刷新保持）；**管理员可见全部三档（含 PRIVATE）**；卡片缩略图（第 4b 期：图片 + 视频均优先 `coverUrl` → admin `/api/admin/media/{id}/cover`；旧图片无 cover 回退 admin `streamUrl`；旧视频无 cover 静态占位，列表不预载视频流；`data-thumb="cover|stream|placeholder|processing|failed"`）、标题、类型/大小、可见性 chip、所属用户、上传时间；操作「预览」「下载原文件」；`清空全部筛选` 在任意筛选/排序生效时出现。只读：无上传/编辑/删除按钮。
+- **AdminMediaPreview**：只读弹窗（`role=dialog`、`aria-modal`），图片 `<img :src="streamUrl">` / 视频 `<video controls playsinline preload="metadata" :src="streamUrl" :poster="coverUrl || undefined">`（预览才请求 stream；`poster` 用 `coverUrl`），依赖 `admin_access_token` Cookie（Path=/api/admin）访问 `/api/admin/media/{id}/stream`；显示标题、描述、所属用户（头像/昵称/@username/邮箱，可跳该用户素材）、ID、类型/MIME、可见性、文件大小、原始文件名、上传/更新时间；第 4b 期新增「播放说明」（`playbackSize != null` 时「默认流畅播放；下载为高清主文件」+ 流畅版大小）；「下载原文件」用 `downloadUrl`（主文件）；图片/视频加载失败均有「重新加载」；遮罩/关闭按钮/Esc 关闭，打开锁 body 滚动并管理焦点；桌面两栏、移动端上下堆叠。
 - **AdminFriendsView**：两个 Tab `好友关系 / 好友申请` 与 `?tab=applies` 同步（默认关系；切回去掉 `tab`；支持刷新保持与左右方向键）；公共搜索（匹配双方用户名/昵称/邮箱）与分页同步 URL。关系：`GET /api/admin/friends`（每对仅一条去重，`userA ↔ userB` 头像/昵称/@username/邮箱 + 成为好友时间 + 关系 ID）；申请：`GET /api/admin/friend-applies`，状态筛选 `PENDING/ACCEPTED/REJECTED/CANCELLED`（全部状态可查）、显示 from → to、状态 chip（待处理/已同意/已拒绝/已撤销）、申请/更新时间；搜索、状态、分页均同步 URL 并支持刷新保持。桌面 table + ≤760 卡片；只读，无同意/拒绝/撤销/删除操作按钮；骨架/空/筛选空/错误重试。
 - **可访问性 / 响应式**：管理台全部图标按钮含 `aria-label`/`title`，Tab 使用 `role=tablist/tab/tabpanel` + `aria-selected/aria-controls`，分页按钮「上一页/下一页/第 N 页」，可编辑区域 `focus-visible` 金色描边，`aria-live` 列表状态；`prefers-reduced-motion` 关闭过渡/骨架动画；1440 / 390 / 360 宽度验证无横向溢出，移动端列表为单列卡片、筛选控件自适应；无 `v-html`、无外部资源。
 
 ### 媒体处理状态与服务器资源（第 4 期）
 
 - **类型 / 接口**：`MediaVO` 末尾新增 `processStatus`（`PENDING | PROCESSING | READY | FAILED`）、`originalSize`、`width`、`height`、`durationMs`、`processedAt`；`AdminMediaVO` 另加 `processError`；`AdminSystemVO` 覆盖 `generatedAt/serverCount/server/memory/storage/traffic/thresholds/alerts`（`traffic.available=false` 时字段可为 `null/0`）。`utils/media.ts` 统一 `normalizeProcessStatus`：旧后端 / legacy 响应缺少 `processStatus` 时按 `READY` 兼容，旧 READY 行为不变。新 `adminSystem()` 走既有 `adminHttp`（独立 admin token、401 单飞 refresh、错误归一化）。
-- **本人主页（Owner）**：`MediaCard` 根节点带 `:data-process-status` 与 `:data-media-id`；仅非 READY 渲染 `.media-process` 覆盖层（`PENDING/PROCESSING` → 转圈 +「处理中…」+「正在压缩 / 正在转码，稍后可见」；`FAILED` →「处理失败」+「可删除后重新上传」）。非 READY 不请求 `stream`（`<img>/<video>` 不渲染），封面点击层、预览、下载按钮 `disabled`；编辑 / 快速改可见范围 / 删除仍可用（契约允许 PENDING/PROCESSING/FAILED 的 PATCH/DELETE）。READY 卡片保持既有 DOM / 文案 / aria-label / hover 预览不变。
+- **本人主页（Owner）**：`MediaCard` 根节点带 `:data-process-status` 与 `:data-media-id`；仅非 READY 渲染 `.media-process` 覆盖层（`PENDING/PROCESSING` → 转圈 +「处理中…」+「正在压缩 / 正在转码，稍后可见」；`FAILED` →「处理失败」+「可删除后重新上传」）。非 READY 不请求 `stream`（`<img>/<video>` 不渲染），封面点击层、预览、下载按钮 `disabled`；编辑 / 快速改可见范围 / 删除仍可用（契约允许 PENDING/PROCESSING/FAILED 的 PATCH/DELETE）。READY 卡片的旧选择器 / aria-label / 预览行为保持不变；视觉按第 4b 期改为封面或静态占位（不再有卡片内 `<video>` / hover 自动播放）。
 - **Owner 轮询**：仅当本人主页（`isSelf`）且当前列表存在 `PENDING/PROCESSING` 时，每 2.5s 静默刷新当前页（`loadMedia({ silent: true })`：不显示骨架、不清空列表、失败静默保留旧数据）；保留当前筛选 / 排序 / 页码 / 编辑弹窗状态；`document.hidden` 时暂停、重新可见立即补拉，离开页面或全部完成 / 失败即停止；定时器单实例 + `listLoading` 让路，避免重复请求与请求序号互抢。静默刷新换新素材对象后，已打开预览按 `media.id` 重新解析；处理完成后卡片自动切 READY 并出现图片 / 视频。
 - **预览 / 下载与 40930 / 40931**：`openPreview` / `handleDownload` 对非 READY 直接给友好提示（`素材正在处理中，请稍后再试` / `素材处理失败，请删除后重新上传`）并触发一次静默刷新。`PreviewDialog` 收到非 READY 素材时直接显示 `.preview__process` 友好状态；若列表显示 READY 但 `stream` 加载失败，则用 `GET /api/media/{id}` 详情探测 `40930/40931` → 显示「素材正在处理中 / 素材处理失败」+「重新检查」、禁用下载、`emit('stale')` 让父级静默刷新列表（其它加载失败仍走原「重新加载」兜底）。`40930/40931` 兼容按业务 `code` 判断（并兜底 409 + 文案）。
 - **上传（UploadDialog）**：大小上限全部来自 `/api/meta/upload-rules`（视频 1 GiB 自动显示与预校验；仅在规则未返回时以 1 GiB 兜底，不再硬编码 2 GiB）；`uploadMedia` 保持 `timeout: 0`（1 GB 上传不因 20s 默认超时中断）。上传响应 `processStatus` 为 PENDING/PROCESSING 时：条目显示「上传成功」+ `.upload-item__processing`「上传成功，正在压缩/转码，稍后可见」、底部提示与一次性 Toast「上传成功，正在压缩 / 转码，稍后可见（N 件）」；成功计数 / 「完成」/ 失败重试逻辑不变；legacy READY 仍显示「已上传」。`40930/40931` 失败文案同样友好化。
-- **管理员素材页（AdminMediaView）**：卡片 `:data-process-status`、`.media-process-chip`（`处理中` / `处理失败` / `已完成`；**READY 也显示「已完成」**，属契约 D 明示的新状态 chip，旧 READY E2E 已回归通过）；非 READY 不加载缩略图 / 视频占位提示（处理中 spinner、失败警告）、预览按钮禁用、下载改为 `button.media-download-btn[disabled]`（READY 仍是 `a.media-download-btn`，旧 E2E 选择器不变）；FAILED 显示 `.media-process-error`（`processError`）与「可通知用户删除后重新上传」提示（管理台仍只读，无删除/上传按钮）；处理中显示 `.media-process-note`，工具栏 `.media-toolbar-processing` 显示「处理中 N 条 · 每 2.5 秒自动刷新」。有未完成项时 2.5s 静默轮询（保留 URL 筛选 / 排序 / 页码；不可见 / 离开页面停止；全部 READY/FAILED 或只剩 FAILED 即停）；轮询不重复请求、不重复加载失败缩略图。
-- **管理员预览（AdminMediaPreview）**：仅 READY 可打开（非 READY 点击预览给 40930/40931 友好提示并静默刷新）；顶部与元信息展示 `.media-process-chip`、`处理状态`；有值时新增「原始大小（压缩/转码前）」「尺寸」「时长」「处理完成时间」「处理失败原因」行；预览 `stream` 加载失败时用 `GET /api/admin/media/{id}` 详情探测状态 → 40930/40931（或列表状态过期）显示 `.apv__process` 友好提示、禁用下载、`emit('stale')` 刷新列表；其余失败仍走原「重新加载」。
+- **管理员素材页（AdminMediaView）**：卡片 `:data-process-status`、`.media-process-chip`（`处理中` / `处理失败` / `已完成`；**READY 也显示「已完成」**，属契约 D 明示的新状态 chip，旧 READY E2E 已回归通过）；第 4b 期缩略图优先 `coverUrl`（图片 + 视频，admin cover），旧图片无 cover 回退 `streamUrl`，旧视频无 cover 静态占位（`data-thumb="placeholder"`，保留 `.media-admin-card__placeholder` 旧选择器；不预载视频流）；非 READY 不加载缩略图 / 视频占位提示（处理中 spinner、失败警告）、预览按钮禁用、下载改为 `button.media-download-btn[disabled]`（READY 仍是 `a.media-download-btn`，旧 E2E 选择器不变）；FAILED 显示 `.media-process-error`（`processError`）与「可通知用户删除后重新上传」提示（管理台仍只读，无删除/上传按钮）；处理中显示 `.media-process-note`，工具栏 `.media-toolbar-processing` 显示「处理中 N 条 · 每 2.5 秒自动刷新」。有未完成项时 2.5s 静默轮询（保留 URL 筛选 / 排序 / 页码；不可见 / 离开页面停止；全部 READY/FAILED 或只剩 FAILED 即停）；轮询不重复请求、不重复加载失败缩略图。
+- **管理员预览（AdminMediaPreview）**：仅 READY 可打开（非 READY 点击预览给 40930/40931 友好提示并静默刷新）；顶部与元信息展示 `.media-process-chip`、`处理状态`；有值时新增「原始大小（压缩/转码前）」「尺寸」「时长」「处理完成时间」「处理失败原因」行；第 4b 期视频加 `poster=coverUrl`，`playbackSize != null` 时元信息显示「播放说明：默认流畅播放；下载为高清主文件」；预览 `stream` 加载失败时用 `GET /api/admin/media/{id}` 详情探测状态 → 40930/40931（或列表状态过期）显示 `.apv__process` 友好提示、禁用下载、`emit('stale')` 刷新列表；其余失败仍走原「重新加载」。
 - **`/admin/system`（AdminSystemView）**：根 `#admin-system`，`h1.admin-title` 文本「服务器资源」；深墨 / 暖金卡片布局：`.sys-card--count`（服务器数量 1 台 + 数据生成 / 最近刷新）、`.sys-card--server`（主机名/OS/内核/架构/CPU/核心/负载/运行时长/Java/版本）、`.sys-card--memory`（进度条 + 总/已用/可用 + Swap）、`.sys-card--storage`（进度条 + 总量/已用/剩余/上传目录占用/文件数 + 阈值提示）、`.sys-card--traffic`（已用/剩余/配额/周期/统计时间/来源/近似说明；`available=false` 时降级为「流量统计暂不可用」+ `data-traffic-available="false"`，不渲染误导性 0/进度条）、`.sys-card--thresholds`（4 个阈值）、`.sys-card--alerts`（`.sys-alert` 列表含等级/标题/消息/当前%/阈值/剩余，空态「当前资源状态良好」）。标题区「刷新」按钮（loading 时「刷新中…」）、「自动刷新 · 每 30 秒」提示、`.sys-auto` 呼吸点；首次加载骨架、首次失败 `AdminState` 错误重试（「重新加载」）、已有数据刷新失败保留旧数据并显示 `.sys-refresh-error` 内联「重试」；`role=progressbar` + `aria-valuenow`、`aria-live` 状态；≤1180 / ≤900 / ≤760 / ≤420 响应式，390px 无横向溢出。
 - **全局告警条 / 共享轮询**：`composables/useAdminSystem.ts` 模块级共享数据 + 引用计数订阅：`AdminLayout` 与 `/admin/system` 共用同一份数据与同一个 30s 定时器、单飞请求（同屏不重复请求）；`document.hidden` 跳过、重新可见立即刷新；管理台卸载（订阅者归零）后停表并清空（避免切换管理员后闪现旧告警）；刷新失败保留旧数据、记录 `error`，告警条静默不展示错误。`AdminLayout` 在 `#admin-main` 顶部渲染 `.admin-alert-banner`（仅 `alerts.length > 0`；`role=status`、`data-alert-count`；项 `data-alert-key` / `data-alert-level`；「查看服务器资源」链接到 `/admin/system`）；`/admin/login` 不使用该布局故不显示；非 admin 页面不请求。导航新增「服务器」`a.admin-nav__link[href="/admin/system"]`，侧栏顺序：总览 / 用户 / 素材 / 好友 / 服务器。
 - **第 4 期最终选择器（供 E2E）**：
@@ -192,9 +194,25 @@ frontend/
   - 上传：`.upload-item__processing`（「上传成功，正在压缩/转码，稍后可见」）、`.item-status`（处理中为「上传成功」+ spinner；READY 仍「已上传」）、`.upload-footer__hint`。
   - Admin media：`.media-admin-card[data-process-status][data-media-id]`、`.media-process-chip`（`处理中`/`处理失败`/`已完成`；`data-process-status`）、`.media-preview-btn`、`a.media-download-btn`（READY）、`button.media-download-btn[disabled]`（非 READY）、`.media-process-error`（processError）、`.media-process-note`、`.media-toolbar-processing`；预览 `.apv`、`.apv .media-process-chip`、`.apv__process`、`.apv__download[disabled]`。
 
+### 流畅播放 / 封面（第 4b 期）
+
+- **类型**：`MediaVO` / `AdminMediaVO` 末尾追加 `playbackSize?: number | null`（默认播放流字节数；复用主文件时 = `fileSize`；旧视频 / 图片 / legacy 为 `null`）与 `coverUrl?: string | null`（READY 且有封面：普通 `/api/media/{id}/cover`、Admin `/api/admin/media/{id}/cover`；旧行 / legacy 为 `null`）。`streamUrl` 语义=默认播放流（新视频 720p 流畅版；旧视频 / 图片为主文件），`downloadUrl` 始终=高清主文件。旧字段缺省时按 `null` 处理，旧 READY 行为不变。
+- **`MediaCard.vue`（彻底移除卡片内 `<video>` / hover）**：移除 `<video>`、首帧 seek、`loadedmetadata`、`playing`、`hoverToken`、`canHoverPreview`、`onStageEnter/onStageLeave`、鼠标 enter/leave 监听及 `.play-badge.is-playing`；卡片内不再存在任何 `<video>` 元素，**列表阶段绝不请求 `streamUrl`**。
+  - READY 且 `coverUrl` 非空（图片 / 视频）：`<img class="media-card__visual" :src="coverUrl" loading="lazy" decoding="async">`；视频额外显示居中播放徽标 `.play-badge`。
+  - READY 图片无 `coverUrl`（旧图）：保持旧逻辑用 `streamUrl` 作缩略图。
+  - READY 视频无 `coverUrl`（旧视频 id17/id18）：`.media-card__video-placeholder` 静态占位 + `.media-card__video-icon` 播放图标 +「点击预览视频」；不渲染 `<video>`、不请求 stream。
+  - 封面失败：`.media-fallback`「封面暂时没有加载出来」+「重新加载」（旧图失败仍「照片预览暂时没有加载出来」）；视频无封面不会触发。
+  - 点击 `.media-card__hit` / 预览按钮才 `emit('preview')` 打开 `PreviewDialog`（此时才创建 `<video>` 请求 `streamUrl`）；原有 `button[aria-label^="预览视频："]`、`article.media-card`、下载/编辑/删除选择器均保留。
+  - E2E 调试属性：`.media-card__stage[data-card-visual="cover|image-stream|video-placeholder|processing|failed"]`；新视频封面 `<img>` 的 `src` 含 `/cover`。
+- **`PreviewDialog.vue`**：视频继续使用 `streamUrl`（后端自动给 720p 流畅版；旧视频为主文件），图片仍用 `streamUrl`；视频加 `:poster="coverUrl || undefined"`；`playbackSize != null` 时信息面板新增 `.preview__playback-note`：「默认流畅播放；下载为高清主文件 · 流畅版 X MB」；下载仍走 `downloadUrl`（高清主文件），URL 不变。
+- **`AdminMediaView.vue`**：缩略图用 `coverUrl`（图片 + 视频，`/api/admin/media/{id}/cover`）；旧图片无 cover 回退 `streamUrl`；旧视频无 cover 保持 `.media-admin-card__placeholder` 静态占位（旧 admin E2E 的 `.media-admin-card__placeholder` 断言继续通过）且不预载视频；缩略图 `<img loading="lazy">`；`data-thumb="cover|stream|placeholder|processing|failed"`；`data-process-status`、`.media-process-chip`、`media-preview-btn`、`a.media-download-btn` 等旧选择器不变；列表无 `<video>`。
+- **`AdminMediaPreview.vue`**：预览仍用 `streamUrl`（`video.apv__video` 元素与 `src` 断言不变），视频加 `poster=coverUrl`；`playbackSize != null` 时元信息新增「播放说明：默认流畅播放；下载为高清主文件」；下载仍 `downloadUrl` 主文件；图片缩略元信息保留。
+- **`UploadDialog.vue`**：默认 `DEFAULT_VIDEO_EXTS` 加 `mov`、`DEFAULT_ACCEPT` 加 `video/quicktime`（正常仍由 `/api/meta/upload-rules` 动态返回驱动；规则缺省时含 MOV）；空态规则区新增「视频默认提供 720p 流畅播放版，高清版可下载」（`PLAYBACK_HINT`），有文件时工具条提示同步；不做 iOS 特殊逻辑 / 分入口；上传 timeout / 大小规则 / 处理中状态逻辑不变。
+- **第 4b 期新增选择器**：`.media-card__stage[data-card-visual]`、`.media-card__video-placeholder`、`.media-card__video-icon`、`.media-card__video-text`（「点击预览视频」）、`img.media-card__visual[src*="/cover"]`、`.preview__playback-note`、`.media-admin-card__thumb[data-thumb]`、`.apv__meta` 内「播放说明」行、总览最近上传 `.recent-row[data-media-id][data-process-status]` + `.recent-row__thumb[data-thumb]`（`img[src*="/api/admin/media/{id}/cover"]` 仅新图/新视频；旧图 `src*="/stream"`；无 cover 视频/非 READY/失败 fallback 为 `.recent-row__thumb-fallback`）；旧 `article.media-card`、`button[aria-label^="预览视频："]`、`.media-admin-card__placeholder`、`.apv__video`、`a.media-download-btn`、`.recent-row`、`.recent-row__thumb img` 均保持不变。
+
 ### 批量上传弹窗（本人）
 
-- 打开即 `GET /api/meta/upload-rules`；加载中 / 失败+重新加载；规则全部来自接口（扩展名、图片/视频上限、`maxBatchCount`、`accept`），`videoMaxBytes=-1` 视为不限。
+- 打开即 `GET /api/meta/upload-rules`；加载中 / 失败+重新加载；规则全部来自接口（扩展名、图片/视频上限、`maxBatchCount`、`accept`），`videoMaxBytes=-1` 视为不限。第 4b 期起后端 `videoExtensions` 含 `mov`、`accept` 含 `video/quicktime`（规则缺省时前端默认同样含 `mp4 / webm / mov`）；上传区提示「视频默认提供 720p 流畅播放版，高清版可下载」。
 - 选择/拖拽多文件：空文件、缺失/不支持扩展名、超过大小上限均生成带错误信息的条目并阻止开始上传；单次最多 `maxBatchCount`（20），**超出整批不接受**并提示；重复文件跳过。
 - 逐条：文件缩略图/类型/大小/错误、可编辑标题（默认原文件名去扩展名，截断 100）与描述、**必选三档可见范围**（初始均未选；未全部选择时主按钮禁用并提示具体数量）。
 - 上传：每文件一次 `POST /api/media`（multipart：`file`、`visibility`、`title`、`description`；标题留空时按契约不传/由后端取原文件名），worker 池并发上限 2；每项进度条 / 百分比、成功 / 失败状态、失败原因；整体进度（正在上传 x / n · %）。
@@ -205,8 +223,8 @@ frontend/
 ### 预览弹窗
 
 - 桌面左右分栏（深色舞台 + 米白信息面板），移动端上下堆叠；关闭即销毁（`destroy-on-close` + `v-if`），视频停止播放。
-- 图片大图 / `<video controls playsinline :src="streamUrl">` 可实际播放；支持同一页内上一份 / 下一份按钮与 `←` `→` 键盘切换（焦点在 video/输入框时不拦截）；`Esc` / 遮罩 / 关闭按钮均可关闭。
-- 信息：标题、描述（保留换行）、上传者（头像 + 昵称 + @username，可点进主页）、上传时间、**仅本人可见的可见范围**、文件大小、原始文件名；所有用户都有「下载原文件」按钮（权限由后端判定）。
+- 图片大图 / `<video controls playsinline :src="streamUrl" :poster="coverUrl || undefined">` 可实际播放（新视频 `streamUrl` 为 720p 流畅播放版，旧视频为主文件；`poster` 用封面）；支持同一页内上一份 / 下一份按钮与 `←` `→` 键盘切换（焦点在 video/输入框时不拦截）；`Esc` / 遮罩 / 关闭按钮均可关闭。
+- 信息：标题、描述（保留换行）、上传者（头像 + 昵称 + @username，可点进主页）、上传时间、**仅本人可见的可见范围**、文件大小、原始文件名；`playbackSize != null` 时新增「播放说明：默认流畅播放；下载为高清主文件」；所有用户都有「下载原文件」按钮（权限由后端判定；始终下载高清主文件）。
 - 媒体加载失败有重新加载兜底；关闭后 `<video>` 元素从 DOM 移除。
 
 ### 鉴权与 HTTP 层
@@ -246,6 +264,7 @@ frontend/
 - 第 3 期管理台只读且字段严格对齐 docs/13：总览 `GET /admin/overview` 全字段；用户 `GET /admin/users`（含管理员自己，keyword 匹配 username/nickname/email）；素材 `GET /admin/media`（全部可见性，含 PRIVATE；keyword 匹配标题/描述/原始文件名/所属用户；`userId/visibility/type/sort/page/size` 合法枚举）；好友 `GET /admin/friends` 每对一条去重；申请 `GET /admin/friend-applies` 支持 status 全部历史状态；全部写操作（除 auth）均未实现。素材预览/视频流直接使用接口返回的 `streamUrl/downloadUrl`，不拼 token，依赖 HttpOnly `admin_access_token` Cookie（Path=/api/admin）；下载原文件建议文件名与字节经 E2E 对照 sha256 一致。
 - 未实现（按契约不属于第 1/2 期用户前台范围）：评论、点赞、收藏、私信、好友搜索/分组/拉黑；好友体系只实现 docs/10 的好友列表、申请收发/处理/撤销、关系状态与主页操作；第 3 期管理台只读（不提供用户/素材/好友关系的修改、删除、上传或管理员注册/改密/找回密码）；不做前端伪权限矩阵（用户控件按 `isSelf`/登录态/`status`，管理员页面/数据全部由独立 admin store、守卫与后端 `@AdminApi` 鉴权，全部数据由后端过滤）。
 - 头像大小限制（50 MiB、5 种图片格式）来自接口文档固定规则（不包含在 `upload-rules` 中），前端 `utils/avatar.ts` 硬编码预校验，最终以后端为准。
+- 第 4b 期对齐 `phase4b_contract.md`：`MediaVO` / `AdminMediaVO` 末尾追加 `playbackSize?: number | null`、`coverUrl?: string | null`（旧行 / legacy 为 `null`，可选兼容缺省）；`streamUrl` 语义=默认播放流（新视频 720p 流畅版；旧视频 / 图片为主文件），`downloadUrl` 始终主文件；`coverUrl` 由后端给出（普通 `/api/media/{id}/cover`、Admin `/api/admin/media/{id}/cover`），前端不拼 key / 路径；卡片只请求 `coverUrl`（无 cover 的旧图回退 `streamUrl`，旧视频静态占位）；`<video>` 只在预览弹窗中创建并请求 `streamUrl`；`playbackSize != null` 时显示「默认流畅播放；下载为高清主文件」，下载 URL 不变；上传规则（含 `mov` / `video/quicktime`）仍完全由 `/api/meta/upload-rules` 动态驱动，默认值同步兜底。`playbackSize` 与 `coverUrl` 为可选字段，旧后端不返回时按 `null` 处理；未做 iOS 专门逻辑 / 分入口（用户确认暂不需要）。
 
 ---
 
@@ -285,6 +304,13 @@ frontend/
   - 旧 E2E（legacy，本机真实后端 + Vite；`PYTHONIOENCODING=utf-8`）：`scripts/e2e_browser_phase1.py` **89/89**、`scripts/e2e_friends_phase2.py` **45/45**、`scripts/e2e_admin_phase3.py` **59/59**（脚本未改；`test-results/*.json` 已更新；无未捕获页面 JS 异常）。
   - **旧 admin 脚本的已知 flake（非本次改动）**：`e2e_admin_phase3.py` 的 `ov["serverTime"] in ov_text` 存在秒边界问题——页面 `.ov-server__raw` 是首屏快照，测试稍后再 fetch `/api/admin/overview` 拿到的 `serverTime` 常晚 1 秒；本次多轮运行 2 次因此失败、重跑后 59/59（探针 `F:\AAALife-dev\tmp\fe-e2e\p4-overview-time.mjs` 证实）。建议 lead 设置 `$env:PYTHONIOENCODING='utf-8'`（否则 section 5 打印 `↔` 会 GBK 崩溃），并把该断言放宽为同分钟 / 允许 ±2s 或失败重试。
   - **未验证**：`MEDIA_PROCESSING_ENABLED=true` 下真实上传 → 图片压缩 / 视频转码 → 轮询自动变 READY 的完整链路；真实流量计量文件 / 存储告警触发与告警邮件；1 GiB 大文件上传实测（仅确认规则返回 1GiB 且上传 `timeout: 0`）；`document.visibilitychange` 的真实浏览器行为（mock 仅覆盖无溢出与路径）；真实屏幕阅读器 / 跨浏览器矩阵；生产部署后 `/admin/system` 的 SPA fallback（与旧 `/admin/**` 路由一致，依赖 Nginx fallback）。
+- **第 4b 期前端验证（2026-12-23，本机；4b 后端 legacy `MEDIA_PROCESSING_ENABLED=false`，`/api/meta/upload-rules` 已含 `mov` / `video/quicktime`）**：
+  - `npm run type-check` 通过；`npm run build` 通过（`vue-tsc --noEmit && vite build`；`AdminMediaView` 16.60 kB、`AdminMediaPreview` 10.16 kB、`ProfileView` 83.68 kB；`MediaCard` / `PreviewDialog` / `UploadDialog` 已并入 `ProfileView` 对应 chunk；日志 `F:\AAALife-dev\frontend-phase4b-build.log`）。
+  - **Chromium mock（`F:\AAALife-dev\tmp\fe-e2e\p4b-mock.mjs`）：92 项断言通过**。用 `page.on('request')` 统计：Owner 列表阶段 `/api/media/301|302|303/stream` 0 次、只请求 301/303 `/cover`；304 旧图仍 fallback `streamUrl`（1 次）；悬停新/旧视频卡 1.2s 内 0 次 `/stream` 且无 `<video>`；点击预览后才各请求 1 次 301/302 `/stream` 且 `video.src=streamUrl`、`poster=coverUrl`、播放说明仅 `playbackSize!=null` 出现、旧视频无 poster/无说明；关闭预览后 `<video>` 销毁且无重复 stream。Admin 列表阶段 401/402/403 视频或新图 `/stream` 0 次，401/403 请求 `/api/admin/media/{id}/cover`，402 旧视频保留 `.media-admin-card__placeholder` 且 0 img/video，404 旧图 fallback admin stream（1 次）；Admin 预览点击后 401/402 各 1 次 `/stream`、poster/播放说明/下载主文件 `href=.../download` 正确；390px 无溢出。UploadDialog：规则区显示 `MOV`、`视频 ≤ 1 GB`、「视频默认提供 720p 流畅播放版，高清版可下载」，`input[accept]` 含 `video/quicktime`，`.mov` 被识别为视频且无预校验错误。截图 6 张 `F:\AAALife-dev\tmp\fe-e2e\shots-phase4b\*chromium.png`。
+  - **Firefox mock（`F:\AAALife-dev\tmp\fe-e2e\p4b_firefox.py`，Python Playwright 1.56 自带 Firefox；Node playwright-core 1.66 与本机 firefox-1495 revision 不匹配，故用 Python）：43 项断言通过**；同样的列表 0 `/stream`、cover、旧视频占位、点击预览后才请求 stream、admin cover 断言；**Firefox 中真实播放 mock webm 视频（`readyState>=1`、`currentTime>0.05s`）**；无 pageerror / console error。截图 `*firefox.png`。
+  - **总览「最近上传」漏网点补改 mock（`F:\AAALife-dev\tmp\fe-e2e\p4c-overview-mock.mjs`）：45 项断言通过**。`/admin` 总览 7 条 mock 最近上传：新图 501 / 新视频 503 只请求 `/api/admin/media/{id}/cover`、0 次 `/stream`；旧图 502 无 cover 回退 admin `/stream`（1 次，原行为）；旧视频 504 / PENDING 图 505 / FAILED 视频 507 图标 fallback、0 次 cover / stream；新图 506 的 cover 404 后 `failedThumbs` → `data-thumb="failed"` 图标 fallback、**不回退 stream**、cover 仅请求 1 次；总览阶段全部 `/stream` 请求只有旧图 502；点击新视频 503 预览后才请求 1 次 `/stream`（poster=cover、播放说明、关闭后不重复）；390px 无溢出。截图 `shots-phase4b/p4c-01-admin-overview-thumbs.png`；日志 `F:\AAALife-dev\frontend-phase4b-overview-mock.log`。
+  - 旧 E2E（4b legacy 后端；`PYTHONIOENCODING=utf-8`；脚本未改）：`e2e_browser_phase1.py` **89/89**、`e2e_friends_phase2.py` **45/45**、`e2e_admin_phase3.py` **59/59**；删除视频卡 `<video>` / hover 后旧断言无依赖（旧 E2E 只断言预览弹窗里的 `video.preview__video` 与 `video.apv__video`，均保留）。总览缩略图补改后 `e2e_admin_phase3.py` 再次 **59/59**（legacy，旧 `.recent-row` / `.recent-row__thumb img` 选择器保留）。本次一次通过，未触发 `serverTime` 秒边界 flake。
+  - **未验证**：真实 H.264/HEVC `.mov` 上传与转码、720p playback 码率、cover 真实图片质量、复用主文件等后端产物（本地仅 legacy；mock 用 webm + 1px PNG 替代）；生产 Firefox 播放真实 H.264 流；真机 `.mov` 选择与上传；`coverUrl` 端点的真实 40402/40930/40931/40404 权限路径（沿用既有前端 40930/40931 处理）；真实图片封面失败重试；iOS 选择器体验（契约明确暂不做）。
 - 说明：E2E 在本机真实后端 + 真实浏览器完成，但依赖本机账号/状态文件，未纳入 `frontend/` 交付物；`frontend/src` 中不写死任何测试账号/密码。
 
 ---
@@ -302,3 +328,4 @@ frontend/
 9. **第 2 期好友体系范围**：不提供好友搜索、分组、备注、私信、拉黑或管理员管理；好友入口只能通过对方主页（`/u/:username`）或已有好友/申请卡片进入；移动端 360–390、平板 820 与桌面 1440 已验证，未做超宽屏/折叠屏专项。好友动作后的可见性刷新以服务端重新请求为准，网络差时以 Toast 与重试入口反馈。
 10. **第 3 期管理后台范围与限制**：只读，不提供用户/素材/好友关系的修改、删除、上传、管理员注册/改密/找回密码；管理员账号仅由后端 `ADMIN_*` 环境变量初始化（单一管理员）；admin 登录限流（默认同一用户名+IP 15 分钟内 5 次失败锁定 15 分钟）由后端内存实现，前端仅展示 `retryAfterSeconds` 倒计时；管理员退出会撤销该管理员全部 refresh token 并递增 `token_version`（使其他 admin 浏览器会话失效），属单管理员设计既定语义；管理台图片/视频流同用户前台一样依赖 HttpOnly Cookie，原生媒体请求 401 无法由 Axios 拦截，预览内提供「重新加载」。管理台 `/admin/**` 的 SPA history 同样需要部署 fallback；管理台页面 noindex 不等于访问控制，权限始终由后端 `@AdminApi` 强制。E2E 为 Chromium；未做真实屏幕阅读器与跨浏览器矩阵。
 11. **第 4 期媒体处理状态 / 服务器资源范围与限制**：处理状态、压缩 / 转码质量与失败原因均由后端 worker 决定，前端只按 `processStatus` / `processError` 展示并轮询（`PENDING/PROCESSING` 2.5s，`/admin/system` 30s）；`40930/40931` 在预览中通过 `GET /api/media/{id}` / `GET /api/admin/media/{id}` 详情探测（原生 `<img>/<video>` 拿不到业务码）；admin READY 卡新增「已完成」chip（契约 D 要求，旧 READY E2E 已通过）；`/admin/system` 自动刷新仅在管理台内且页面可见时运行，离开即停；流量为本地网卡计数估算，`available=false` 时页面明确降级为「流量统计暂不可用」；真实处理链路、1 GiB 上传、生产流量计量与告警邮件待 lead 在生产验证（本地只跑 legacy 回归 + mock 状态路径）；`/admin/system` 依赖 Nginx 对 `/admin/**` 的 SPA fallback（与旧管理台路由一致）；未做真实屏幕阅读器 / 跨浏览器矩阵 / 多标签页可见性联调。
+12. **第 4b 期流畅播放 / 封面范围与限制**：封面、720p 播放版、高清主文件、`playbackSize` / `coverUrl` 均由后端处理与返回，前端只消费；卡片不再自动加载视频（`<video>` 仅在 PreviewDialog / AdminMediaPreview 打开时创建并请求 `streamUrl`），列表只请求 `coverUrl`；旧图片无 cover 仍回退 `streamUrl` 作缩略图（旧行为），旧视频无 cover 静态占位且不请求流；`playbackSize != null` 仅表示后端提供了默认播放流大小（复用主文件时 = `fileSize`），前端据此显示「默认流畅播放；下载为高清主文件」，不解析视频码率/分辨率；`coverUrl` 加载失败显示「封面暂时没有加载出来 / 缩略图加载失败」并支持重试（admin 旧视频占位可打开预览重试）；`cover` 端点权限（40402 / 40930 / 40931 / 40404）未在前端单独映射为专用文案（沿用 40930 / 40931 详情探测；cover 404 走通用加载失败兜底）；真实 H.264 / HEVC / `.mov` 上传转码、720p 码率、封面质量、生产 Firefox 播放真实 H.264 流待 lead 生产验证（本地 mock 使用 webm + 1px PNG，Firefox 43 项仅验证 mock 流真实播放）；Node `playwright-core` Firefox 与本机 Firefox revision 不匹配，Firefox 验证改用 Python Playwright 1.56；未做 iOS 选择器特化（契约明确暂不做）。

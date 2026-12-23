@@ -17,8 +17,8 @@ class MediaProbeParserTest {
         String json = """
                 {
                   "streams": [
-                    {"codec_type":"video","width":1920,"height":1080,"avg_frame_rate":"30000/1001",
-                     "r_frame_rate":"30/1","duration":"5.100000","disposition":{"attached_pic":0}},
+                    {"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p","width":1920,"height":1080,
+                     "avg_frame_rate":"30000/1001","r_frame_rate":"30/1","duration":"5.100000","disposition":{"attached_pic":0}},
                     {"codec_type":"audio","codec_name":"aac","channels":2}
                   ],
                   "format": {"duration":"5.005000"}
@@ -30,12 +30,17 @@ class MediaProbeParserTest {
         assertEquals(29.970, probe.fps(), 0.001);
         assertEquals(5005L, probe.durationMs());
         assertTrue(probe.hasAudio());
+        assertEquals("h264", probe.videoCodec());
+        assertEquals("yuv420p", probe.pixFmt());
+        assertEquals("aac", probe.audioCodec());
+        assertTrue(probe.isH264Yuv420p());
+        assertTrue(probe.isAacOrNoAudio());
     }
 
     @Test
     void parseVideoProbe_noAudio_fallbackRFrameRateAndStreamDuration() {
         String json = """
-                {"streams":[{"codec_type":"video","width":1080,"height":1920,
+                {"streams":[{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p","width":1080,"height":1920,
                   "avg_frame_rate":"0/0","r_frame_rate":"25/1","duration":"12.500"}],
                  "format":{}}
                 """;
@@ -45,16 +50,18 @@ class MediaProbeParserTest {
         assertEquals(25.0, probe.fps(), 0.0001);
         assertEquals(12_500L, probe.durationMs());
         assertFalse(probe.hasAudio());
+        assertNull(probe.audioCodec());
+        assertTrue(probe.isAacOrNoAudio());
     }
 
     @Test
     void parseVideoProbe_skipsAttachedCoverArt() {
         String json = """
                 {"streams":[
-                  {"codec_type":"video","width":600,"height":600,"avg_frame_rate":"0/0",
+                  {"codec_type":"video","codec_name":"mjpeg","pix_fmt":"yuvj420p","width":600,"height":600,"avg_frame_rate":"0/0",
                    "disposition":{"attached_pic":1}},
-                  {"codec_type":"video","width":3840,"height":2160,"avg_frame_rate":"60/1"},
-                  {"codec_type":"audio"}
+                  {"codec_type":"video","codec_name":"hevc","pix_fmt":"yuv420p10le","width":3840,"height":2160,"avg_frame_rate":"60/1"},
+                  {"codec_type":"audio","codec_name":"aac"}
                 ],"format":{"duration":"1.5"}}
                 """;
         VideoProbe probe = MediaProbeParser.parseVideoProbe(json);
@@ -63,6 +70,10 @@ class MediaProbeParserTest {
         assertEquals(60.0, probe.fps(), 0.0001);
         assertEquals(1500L, probe.durationMs());
         assertTrue(probe.hasAudio());
+        assertEquals("hevc", probe.videoCodec());
+        assertEquals("yuv420p10le", probe.pixFmt());
+        assertEquals("aac", probe.audioCodec());
+        assertFalse(probe.isH264Yuv420p(), "HEVC 10bit 不可 remux");
     }
 
     @Test
@@ -103,5 +114,20 @@ class MediaProbeParserTest {
         assertNull(MediaProbeParser.parseDurationMs("0"));
         assertNull(MediaProbeParser.parseDurationMs("N/A"));
         assertNull(MediaProbeParser.parseDurationMs(null));
+    }
+
+    @Test
+    void parseVideoProbe_nonAacAudio_isNotAacOrNoAudio() {
+        String json = """
+                {"streams":[
+                  {"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p","width":1920,"height":1080,
+                   "avg_frame_rate":"30/1"},
+                  {"codec_type":"audio","codec_name":"mp3"}
+                ],"format":{"duration":"3.0"}}
+                """;
+        VideoProbe probe = MediaProbeParser.parseVideoProbe(json);
+        assertTrue(probe.hasAudio());
+        assertEquals("mp3", probe.audioCodec());
+        assertFalse(probe.isAacOrNoAudio());
     }
 }

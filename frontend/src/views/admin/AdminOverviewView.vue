@@ -21,6 +21,7 @@ import {
   adminVisibilityLabel,
   formatAdminNumber,
 } from '@/utils/admin'
+import { normalizeProcessStatus } from '@/utils/media'
 import AdminState from '@/components/admin/AdminState.vue'
 import AdminMediaPreview from '@/components/admin/AdminMediaPreview.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -130,6 +131,30 @@ async function refreshAll(): Promise<void> {
   } finally {
     refreshing.value = false
   }
+}
+
+/**
+ * 第 4b 期 · 「最近上传」缩略图（与 AdminMediaView 同规则）：
+ *  - READY 且有 coverUrl（图片 / 视频）：用 admin cover（/api/admin/media/{id}/cover），不请求 stream；
+ *  - READY 旧图片无 cover：回退 admin streamUrl（原行为）；
+ *  - READY 旧视频无 cover / 非 READY（PENDING/PROCESSING/FAILED）：图标占位，不请求 cover / stream；
+ *  - 封面或旧图缩略图加载失败：failedThumbs 记录后直接显示图标 fallback（不回退 stream，避免二次请求）。
+ */
+function recentThumbKind(
+  item: AdminMediaVO,
+): 'cover' | 'stream' | 'placeholder' | 'processing' | 'failed' {
+  // 封面 / 旧图缩略图加载失败：保持图标 fallback（不回退 stream，避免二次请求）
+  if (failedThumbs.has(item.id)) return 'failed'
+  const status = normalizeProcessStatus(item.processStatus)
+  if (status !== 'READY') return status === 'FAILED' ? 'failed' : 'processing'
+  if (item.coverUrl) return 'cover'
+  return item.mediaType === 'IMAGE' ? 'stream' : 'placeholder'
+}
+
+function recentThumbSrc(item: AdminMediaVO): string | null {
+  if (normalizeProcessStatus(item.processStatus) !== 'READY') return null
+  if (item.coverUrl) return item.coverUrl
+  return item.mediaType === 'IMAGE' ? item.streamUrl : null
 }
 
 function openPreview(item: AdminMediaVO): void {
@@ -464,13 +489,31 @@ onBeforeUnmount(() => {
               <span>最近上传刷新失败：{{ recentError }}</span>
               <button type="button" class="admin-btn admin-btn--sm" @click="retryRecent">重试</button>
             </div>
-            <article v-for="item in recent" :key="item.id" class="recent-row">
-              <div class="recent-row__thumb" :class="{ 'is-video': item.mediaType === 'VIDEO' }">
+            <article
+              v-for="item in recent"
+              :key="item.id"
+              class="recent-row"
+              :data-media-id="item.id"
+              :data-process-status="normalizeProcessStatus(item.processStatus)"
+            >
+              <div
+                class="recent-row__thumb"
+                :class="{ 'is-video': item.mediaType === 'VIDEO' }"
+                :data-thumb="recentThumbKind(item)"
+              >
+                <!-- 第 4b 期：cover 优先（图片 + 视频）；旧图无 cover 回退 stream；旧视频/非 READY 图标占位 -->
                 <img
-                  v-if="item.mediaType === 'IMAGE' && !failedThumbs.has(item.id)"
-                  :src="item.streamUrl"
-                  :alt="item.title || '素材缩略图'"
+                  v-if="recentThumbSrc(item) && !failedThumbs.has(item.id)"
+                  :src="recentThumbSrc(item) || ''"
+                  :alt="
+                    item.mediaType === 'VIDEO'
+                      ? item.title
+                        ? `${item.title} 封面`
+                        : '视频封面'
+                      : item.title || '素材缩略图'
+                  "
                   decoding="async"
+                  loading="lazy"
                   @error="failedThumbs.add(item.id)"
                 />
                 <span v-else class="recent-row__thumb-fallback">

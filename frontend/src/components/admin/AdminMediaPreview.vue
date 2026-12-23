@@ -61,6 +61,8 @@ const processStatus = computed<MediaProcessStatus>(() => {
 })
 const processLabel = computed(() => mediaProcessLabel(processStatus.value))
 const displayReady = computed(() => processStatus.value === 'READY')
+/** 第 4b 期：有 720p 流畅播放版时展示说明；旧视频 / 图片（playbackSize=null）不显示 */
+const hasPlayback = computed(() => props.media?.playbackSize != null)
 const hasOriginalSize = computed(() => {
   const media = props.media
   return (
@@ -315,6 +317,7 @@ onBeforeUnmount(() => {
                 :key="`apv-vid-${media.id}-${videoKey}`"
                 class="apv__video"
                 :src="media.streamUrl"
+                :poster="media.coverUrl || undefined"
                 controls
                 playsinline
                 preload="metadata"
@@ -432,6 +435,13 @@ onBeforeUnmount(() => {
               <div v-if="durationText">
                 <dt>时长</dt>
                 <dd>{{ durationText }}</dd>
+              </div>
+              <div v-if="hasPlayback" class="apv__meta-wide">
+                <dt>播放说明</dt>
+                <dd>
+                  默认流畅播放；下载为高清主文件
+                  <span class="apv__mime">流畅版 {{ formatFileSize(media.playbackSize) }}</span>
+                </dd>
               </div>
               <div v-if="media.processedAt">
                 <dt>处理完成时间</dt>

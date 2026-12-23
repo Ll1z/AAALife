@@ -79,6 +79,10 @@ journalctl -u banmu-backup.service -n 20 --no-pager
 - 执行：`/usr/local/bin/banmu-ops backup --with-config --keep-count 7 --keep-days 14`；保留最近 7 份 / 14 天；`Persistent=true`（停机后会补跑）。
 - **同盘自动备份 ≠ 异地备份**：服务器丢失/回收时一起没；仍需定期下载或接 COS/OBS。详见 docs/18 §6。
 
+## 第 4b 期（2026-12-23）：播放体验优化部署
+
+1. 先备份：`sudo banmu-ops backup --with-config`。2. 执行一次迁移 `sql/04_phase4b_playback_cover.sql`（只给 `media` 加 9 个可空列；**不 UPDATE 旧行**，现有 id17/id18 保持原样）。3. 部署新 `app.jar` 与新 `web` dist，重启 `banmu`；`/api/meta/upload-rules` 应含 `videoExtensions: ["mp4","webm","mov"]` 与 `video/quicktime`。4. 新上传视频产出 main（1080p 下载）+ 720p≈1.5Mbps playback（默认 stream）+ 640 JPEG cover；旧视频不重处理（无 playback/cover，页面静态占位）。8 个 `MEDIA_VIDEO_PLAYBACK_*` 都有默认值，旧 `.env` 可不改。详见 [`docs/21`](../../docs/21-第4期b-播放体验优化（720p流畅版·封面·MOV）.md)。
+
 ## 流量计量（第 4 期）
 
 `banmu-traffic.timer` 每分钟运行 `traffic_meter.py`：读 `/proc/net/dev` 所有非 lo 接口 tx 字节，写

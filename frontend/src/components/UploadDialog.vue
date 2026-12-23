@@ -56,8 +56,11 @@ const emit = defineEmits<{
 }>()
 
 const DEFAULT_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp']
-const DEFAULT_VIDEO_EXTS = ['mp4', 'webm']
-const DEFAULT_ACCEPT = 'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm'
+// 第 4b 期：默认视频扩展名 / accept 增加 mov（正常仍以 /api/meta/upload-rules 返回为准）
+const DEFAULT_VIDEO_EXTS = ['mp4', 'webm', 'mov']
+const DEFAULT_ACCEPT =
+  'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime'
+const PLAYBACK_HINT = '视频默认提供 720p 流畅播放版，高清版可下载'
 const FALLBACK_MAX_BATCH = 20
 const UPLOAD_CONCURRENCY = 2
 
@@ -753,6 +756,7 @@ function handleBeforeClose(done: () => void): void {
           <ul class="dropzone__rules">
             <li>{{ extSummary }}</li>
             <li>{{ limitSummary }}</li>
+            <li>{{ PLAYBACK_HINT }}</li>
             <li>单次最多 {{ maxCount }} 个</li>
             <li>逐条设置可见范围</li>
           </ul>
@@ -765,7 +769,9 @@ function handleBeforeClose(done: () => void): void {
               <span class="upload-count">
                 已选 <strong>{{ items.length }}</strong> / {{ maxCount }} 个文件
               </span>
-              <span class="upload-toolbar__tip">原图 / 原视频上传 · 待上传与失败项可移除</span>
+              <span class="upload-toolbar__tip">
+                原图 / 原视频上传 · {{ PLAYBACK_HINT }} · 待上传与失败项可移除
+              </span>
             </div>
             <el-button
               class="btn-soft"

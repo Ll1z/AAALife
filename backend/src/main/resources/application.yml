@@ -151,6 +151,15 @@ app:
     video-crf: ${MEDIA_VIDEO_CRF:25}
     video-preset: "${MEDIA_VIDEO_PRESET:medium}"
     video-audio-bitrate: "${MEDIA_VIDEO_AUDIO_BITRATE:128k}"
+    # 第 4b 期：默认播放版（720p≈1.5Mbps，单遍 ABR；main 合规且 ≤720p/≤1.5Mbps 时直接复用 main 不重编码）
+    video-playback-max-long-edge: ${MEDIA_VIDEO_PLAYBACK_MAX_LONG_EDGE:1280}
+    video-playback-max-short-edge: ${MEDIA_VIDEO_PLAYBACK_MAX_SHORT_EDGE:720}
+    video-playback-video-bitrate: "${MEDIA_VIDEO_PLAYBACK_VIDEO_BITRATE:1300k}"
+    video-playback-maxrate: "${MEDIA_VIDEO_PLAYBACK_MAXRATE:1500k}"
+    video-playback-bufsize: "${MEDIA_VIDEO_PLAYBACK_BUFSIZE:3000k}"
+    video-playback-audio-bitrate: "${MEDIA_VIDEO_PLAYBACK_AUDIO_BITRATE:128k}"
+    video-playback-preset: "${MEDIA_VIDEO_PLAYBACK_PRESET:veryfast}"
+    video-playback-reuse-max-bps: ${MEDIA_VIDEO_PLAYBACK_REUSE_MAX_BPS:1500000}
     image-jpeg-quality: ${MEDIA_IMAGE_JPEG_QUALITY:86}
     image-webp-quality: ${MEDIA_IMAGE_WEBP_QUALITY:84}
     process-poll-ms: ${MEDIA_PROCESS_POLL_MS:2000}

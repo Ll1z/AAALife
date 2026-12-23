@@ -345,13 +345,14 @@ async function main() {
   const rules = r.data?.data ?? {};
   check('upload-rules.imageExtensions 顺序与值',
     JSON.stringify(rules.imageExtensions) === JSON.stringify(['jpg', 'jpeg', 'png', 'gif', 'webp']), JSON.stringify(rules.imageExtensions));
-  check('upload-rules.videoExtensions', JSON.stringify(rules.videoExtensions) === JSON.stringify(['mp4', 'webm']));
+  // 第 4b 期：视频扩展名白名单加入 mov（video/quicktime）
+  check('upload-rules.videoExtensions', JSON.stringify(rules.videoExtensions) === JSON.stringify(['mp4', 'webm', 'mov']));
   check('upload-rules 上限来自 .env（IMAGE/VIDEO/MAX_BATCH）',
     rules.imageMaxBytes === Number(env.IMAGE_MAX_BYTES || 20971520)
     && rules.videoMaxBytes === Number(env.VIDEO_MAX_BYTES || 1073741824)
     && rules.maxBatchCount === Number(env.MAX_BATCH_COUNT || 20),
     JSON.stringify({ imageMaxBytes: rules.imageMaxBytes, videoMaxBytes: rules.videoMaxBytes, maxBatchCount: rules.maxBatchCount }));
-  check('upload-rules.accept', rules.accept === 'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm', rules.accept);
+  check('upload-rules.accept', rules.accept === 'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime', rules.accept);
 
   // CORS
   r = await api('OPTIONS', '/api/auth/login', {

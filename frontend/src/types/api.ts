@@ -76,19 +76,28 @@ export interface MediaVO {
   visibility: Visibility
   createdAt: string
   updatedAt: string
-  /** 图片/视频预览流（<img>/<video> 直接使用，依赖同源 HttpOnly access_token Cookie） */
+  /**
+   * 默认播放流：新视频为 720p 流畅播放版（playback_key），旧视频 / 图片为主文件。
+   * 仅预览弹窗的 <img>/<video> 使用，依赖同源 HttpOnly access_token Cookie；
+   * 卡片列表不请求 stream（仅用 coverUrl 或静态占位）。
+   */
   streamUrl: string
-  /** 下载地址（<a> 直接触发，依赖同源 Cookie；权限由后端判定） */
+  /** 下载地址（始终主文件 / 高清版；<a> 直接触发，依赖同源 Cookie；权限由后端判定） */
   downloadUrl: string
   /* ---------- 第 4 期 · 异步处理状态（契约 B；旧后端可能缺省，前端统一按 READY 兼容） ---------- */
   processStatus: MediaProcessStatus
   /** 原始文件大小（处理后保留；FAILED 时仍为原大小） */
   originalSize: number | null
-  /** 处理后/源素材宽高（视频为转码后） */
+  /** 处理后/源素材宽高（视频为转码后主文件） */
   width: number | null
   height: number | null
   durationMs: number | null
   processedAt: string | null
+  /* ---------- 第 4b 期 · 流畅播放 / 封面（旧行 / legacy 为 null） ---------- */
+  /** 默认播放流字节数；复用主文件时 = fileSize；旧视频 / 图片 / legacy 为 null */
+  playbackSize?: number | null
+  /** READY 且有封面时的封面图 URL（/api/media/{id}/cover）；旧行 / legacy 为 null */
+  coverUrl?: string | null
 }
 
 export interface PageResult<T> {

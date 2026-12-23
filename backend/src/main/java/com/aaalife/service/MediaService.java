@@ -61,6 +61,10 @@ public class MediaService {
     public record MediaContent(Media media, Path path, long size) {
     }
 
+    /** 第 4b 期：封面读取结果（独立 JPEG 文件；mime 取 cover_mime，缺省 image/jpeg）。 */
+    public record CoverContent(Media media, Path path, long size, String mimeType) {
+    }
+
     // ------------------------------------------------------------------ 详情
 
     public MediaVO getDetail(LoginUser viewer, Long id) {
@@ -194,16 +198,30 @@ public class MediaService {
     // ------------------------------------------------------------------ 预览 / 下载前的统一鉴权 + 文件定位
 
     /**
-     * 详情 / stream / download 共用：先 assertCanView（资源不存在 40402；游客 40100；越权 40301），
-     * 再定位磁盘文件；权限失败时不会打开或输出任何文件字节。
+     * 主文件（download 始终用；旧素材的 stream 也用）：先 assertCanView + 状态判定，再定位 storage_key 文件。
+     * 权限/状态失败时不会打开或输出任何文件字节。
      */
     public MediaContent openContent(LoginUser viewer, Long id) {
+        return openContent(viewer, id, false);
+    }
+
+    /**
+     * 第 4b 期：默认播放流（stream 用）——有 playback_key 用播放版（720p 流畅版；复用 main 时即 storage_key），
+     * 否则回退 main（图片/旧视频/播放版 best-effort 失败）。mime 仍取 media.mimeType（新视频 video/mp4）。
+     */
+    public MediaContent openPlaybackContent(LoginUser viewer, Long id) {
+        return openContent(viewer, id, true);
+    }
+
+    private MediaContent openContent(LoginUser viewer, Long id, boolean playback) {
         Media media = mediaMapper.selectById(id);
         assertContentReadable(viewer, media);
 
-        Path path = fileStorageService.resolveExisting(media.getStorageKey());
+        String key = playback && media.getPlaybackKey() != null && !media.getPlaybackKey().isBlank()
+                ? media.getPlaybackKey() : media.getStorageKey();
+        Path path = fileStorageService.resolveExisting(key);
         if (path == null) {
-            log.warn("素材元数据存在但磁盘文件缺失 mediaId={}", media.getId());
+            log.warn("素材元数据存在但磁盘文件缺失 mediaId={} playback={}", media.getId(), playback);
             throw new BusinessException(ErrorCode.STORED_FILE_NOT_FOUND, "素材文件不存在");
         }
         long size;
@@ -217,6 +235,37 @@ public class MediaService {
             throw new BusinessException(ErrorCode.STORED_FILE_NOT_FOUND, "素材文件不存在");
         }
         return new MediaContent(media, path, size);
+    }
+
+    /**
+     * 第 4b 期：封面读取（cover 端点用）。先通过可见性 + 状态判定（非 READY：非 owner 40402；owner/admin 40930/40931），
+     * 再要求 cover_key 非空且文件存在，否则 40404（无封面/封面损坏都按 40404）。
+     */
+    public CoverContent openCover(LoginUser viewer, Long id) {
+        Media media = mediaMapper.selectById(id);
+        assertContentReadable(viewer, media);
+        String coverKey = media.getCoverKey();
+        if (coverKey == null || coverKey.isBlank()) {
+            throw new BusinessException(ErrorCode.STORED_FILE_NOT_FOUND, "封面不存在");
+        }
+        Path path = fileStorageService.resolveExisting(coverKey);
+        if (path == null) {
+            log.warn("素材有封面元数据但磁盘封面缺失 mediaId={}", media.getId());
+            throw new BusinessException(ErrorCode.STORED_FILE_NOT_FOUND, "封面不存在");
+        }
+        long size;
+        try {
+            size = Files.size(path);
+        } catch (IOException ex) {
+            log.warn("读取封面文件大小失败 mediaId={}: {}", media.getId(), ex.toString());
+            throw new BusinessException(ErrorCode.STORED_FILE_NOT_FOUND, "封面不存在");
+        }
+        if (size < 0) {
+            throw new BusinessException(ErrorCode.STORED_FILE_NOT_FOUND, "封面不存在");
+        }
+        String mime = media.getCoverMime() == null || media.getCoverMime().isBlank()
+                ? "image/jpeg" : media.getCoverMime().trim();
+        return new CoverContent(media, path, size, mime);
     }
 
     // ------------------------------------------------------------------ 编辑元数据 / 可见范围
@@ -287,8 +336,10 @@ public class MediaService {
         if (rows == 0) {
             throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND);
         }
-        // 磁盘清理是 best-effort：失败不回滚已删除记录
-        fileStorageService.deleteQuietly(media.getStorageKey());
+        // 第 4b 期：清理 main + playback（仅当不同于 main）+ cover；有序去重，避免重复删除
+        for (String key : MediaArtifactKeys.cleanupKeys(media)) {
+            fileStorageService.deleteQuietly(key);
+        }
         systemMonitorService.invalidateUploadsUsageCache();
         log.info("素材删除成功 id={} userId={}", media.getId(), media.getUserId());
         return new MediaDeleteResponse(media.getId());

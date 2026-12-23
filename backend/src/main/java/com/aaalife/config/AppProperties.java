@@ -55,7 +55,11 @@ public record AppProperties(
                         String identify, int imageMaxEdge, int videoMaxLongEdge, int videoMaxShortEdge,
                         int videoMaxFps, int videoCrf, String videoPreset, String videoAudioBitrate,
                         int imageJpegQuality, int imageWebpQuality, long processPollMs,
-                        int imageTimeoutSeconds, int videoTimeoutSeconds, String processTmpDir) {
+                        int imageTimeoutSeconds, int videoTimeoutSeconds, String processTmpDir,
+                        int videoPlaybackMaxLongEdge, int videoPlaybackMaxShortEdge,
+                        String videoPlaybackVideoBitrate, String videoPlaybackMaxrate,
+                        String videoPlaybackBufsize, String videoPlaybackAudioBitrate,
+                        String videoPlaybackPreset, long videoPlaybackReuseMaxBps) {
     }
 
     /** 第 4 期服务器资源监控与存储/流量告警（环境变量 TRAFFIC_STATE_FILE / STORAGE_* / TRAFFIC_* / ALERT_*）。 */

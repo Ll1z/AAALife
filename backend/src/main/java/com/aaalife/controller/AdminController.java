@@ -98,7 +98,8 @@ public class AdminController {
     @GetMapping("/media/{id}/stream")
     public void stream(@PathVariable Long id, HttpServletRequest request, HttpServletResponse response) {
         LoginUser admin = AuthContext.requireUser(request);
-        MediaService.MediaContent content = mediaService.openContent(admin, id);
+        // 第 4b 期：管理员 stream 同样走默认播放流（有 playback_key 用 720p，否则 main）；download 仍 main
+        MediaService.MediaContent content = mediaService.openPlaybackContent(admin, id);
         mediaStreamWriter.writeStream(request, response, content, "no-store");
     }
 
@@ -108,6 +109,17 @@ public class AdminController {
         LoginUser admin = AuthContext.requireUser(request);
         MediaService.MediaContent content = mediaService.openContent(admin, id);
         mediaStreamWriter.writeDownload(response, content, "no-store");
+    }
+
+    /**
+     * 第 4b 期：管理员查看任意素材封面（no-store；无封面 40404；非 READY 仍 40930/40931；不存在 40402）。
+     * 复用 MediaService.openCover（@AdminApi 由类注解保证 + assertCanView 管理员 bypass）。
+     */
+    @GetMapping("/media/{id}/cover")
+    public void cover(@PathVariable Long id, HttpServletRequest request, HttpServletResponse response) {
+        LoginUser admin = AuthContext.requireUser(request);
+        MediaService.CoverContent cover = mediaService.openCover(admin, id);
+        mediaStreamWriter.writeCover(response, cover, "no-store");
     }
 
     /** 全部好友关系（每对仅 user_id &lt; friend_id 的一行；userA.id &lt; userB.id；docs/13 §3.4）。 */

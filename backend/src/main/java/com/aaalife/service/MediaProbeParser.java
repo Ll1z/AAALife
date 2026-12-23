@@ -3,6 +3,8 @@ package com.aaalife.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.util.Locale;
+
 /**
  * 第 4 期外部工具输出解析（纯逻辑，可单测）：
  * - ffprobe JSON → {@link VideoProbe}；
@@ -41,10 +43,14 @@ public final class MediaProbeParser {
         JsonNode video = null;
         JsonNode fallbackVideo = null;
         boolean hasAudio = false;
+        String firstAudioCodec = null;
         for (JsonNode stream : streams) {
             String codecType = stream.path("codec_type").asText("");
             if ("audio".equals(codecType)) {
                 hasAudio = true;
+                if (firstAudioCodec == null) {
+                    firstAudioCodec = lower(stream.path("codec_name").asText(""));
+                }
                 continue;
             }
             if (!"video".equals(codecType)) {
@@ -77,7 +83,14 @@ public final class MediaProbeParser {
         if (durationMs == null) {
             durationMs = parseDurationMs(video.path("duration").asText(null));
         }
-        return new VideoProbe(width, height, fps, durationMs, hasAudio);
+        String videoCodec = lower(video.path("codec_name").asText(""));
+        String pixFmt = lower(video.path("pix_fmt").asText(""));
+        return new VideoProbe(width, height, fps, durationMs, hasAudio, videoCodec, pixFmt,
+                hasAudio ? firstAudioCodec : null);
+    }
+
+    private static String lower(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
     /** 解析 "30000/1001" 形式的帧率；非法/0/负数返回 0。 */

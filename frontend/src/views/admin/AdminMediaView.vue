@@ -104,7 +104,27 @@ function mediaStatusLabel(item: AdminMediaVO): string {
   return mediaProcessLabel(mediaStatus(item))
 }
 
-/** 管理台只读：非 READY 时给出占位说明 */
+/**
+ * 第 4b 期 · 缩略图来源：
+ *  - READY 且有 coverUrl（图片 / 视频）：用封面图（admin `/api/admin/media/{id}/cover`）；
+ *  - READY 图片无 cover（旧图）：沿用旧逻辑用 streamUrl；
+ *  - READY 视频无 cover（旧视频 id17/id18）：返回 null → 静态占位，绝不渲染 <video> / 不预载视频流；
+ *  - 非 READY：null（处理中 / 失败覆盖层）。
+ */
+function thumbSrc(item: AdminMediaVO): string | null {
+  if (!isReady(item)) return null
+  if (item.coverUrl) return item.coverUrl
+  return item.mediaType === 'IMAGE' ? item.streamUrl : null
+}
+
+/** 供 E2E / 调试：cover | stream | placeholder | processing | failed */
+function thumbKind(item: AdminMediaVO): 'cover' | 'stream' | 'placeholder' | 'processing' | 'failed' {
+  if (!isReady(item)) return mediaStatus(item) === 'FAILED' ? 'failed' : 'processing'
+  if (item.coverUrl) return 'cover'
+  return item.mediaType === 'IMAGE' ? 'stream' : 'placeholder'
+}
+
+/** 管理台只读：占位说明（非 READY / 视频无封面 / 封面或缩略图加载失败） */
 function placeholderText(item: AdminMediaVO): string {
   const status = mediaStatus(item)
   if (status === 'PENDING' || status === 'PROCESSING') {
@@ -113,9 +133,10 @@ function placeholderText(item: AdminMediaVO): string {
   if (status === 'FAILED') {
     return item.mediaType === 'VIDEO' ? '视频处理失败 · 暂不可预览' : '图片处理失败 · 暂不可预览'
   }
-  return item.mediaType === 'VIDEO'
-    ? '视频素材 · 点击预览播放'
-    : '缩略图加载失败 · 可打开预览重试'
+  if (item.mediaType === 'VIDEO') {
+    return item.coverUrl ? '封面加载失败 · 可打开预览重试' : '视频素材 · 点击预览播放'
+  }
+  return '缩略图加载失败 · 可打开预览重试'
 }
 
 /** 当前页是否还有 PENDING / PROCESSING：有则每 2.5 秒静默刷新，直至全部完成 */
@@ -576,12 +597,24 @@ onBeforeUnmount(() => {
           :data-process-status="mediaStatus(item)"
           :data-media-id="item.id"
         >
-          <div class="media-admin-card__thumb" :class="{ 'is-video': item.mediaType === 'VIDEO' }">
+          <div
+            class="media-admin-card__thumb"
+            :class="{ 'is-video': item.mediaType === 'VIDEO' }"
+            :data-thumb="thumbKind(item)"
+          >
+            <!-- 第 4b 期：图片 + 视频都优先用 coverUrl；旧图无 cover 回退 streamUrl；旧视频无 cover 静态占位 -->
             <img
-              v-if="item.mediaType === 'IMAGE' && isReady(item) && !failedThumbs.has(item.id)"
-              :src="item.streamUrl"
-              :alt="item.title || '素材缩略图'"
+              v-if="thumbSrc(item) && !failedThumbs.has(item.id)"
+              :src="thumbSrc(item) || ''"
+              :alt="
+                item.mediaType === 'VIDEO'
+                  ? item.title
+                    ? `${item.title} 封面`
+                    : '视频封面'
+                  : item.title || '素材缩略图'
+              "
               decoding="async"
+              loading="lazy"
               @error="failedThumbs.add(item.id)"
             />
             <span

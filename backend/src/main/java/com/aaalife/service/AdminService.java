@@ -119,9 +119,15 @@ public class AdminService {
         return toAdminMediaVO(row);
     }
 
-    private AdminMediaVO toAdminMediaVO(AdminQueryMapper.MediaRow row) {
+    AdminMediaVO toAdminMediaVO(AdminQueryMapper.MediaRow row) {
         AdminUserBriefVO owner = brief(row.getOwnerId(), row.getOwnerUsername(), row.getOwnerNickname(),
                 row.getOwnerEmail(), row.getOwnerAvatarPath());
+        ProcessStatus status = row.getProcessStatus() == null ? ProcessStatus.READY : row.getProcessStatus();
+        Long playbackSize = row.getPlaybackKey() == null || row.getPlaybackKey().isBlank() ? null
+                : (row.getPlaybackSize() != null ? row.getPlaybackSize()
+                : (row.getFileSize() == null ? 0L : row.getFileSize()));
+        String coverUrl = status == ProcessStatus.READY && row.getCoverKey() != null
+                && !row.getCoverKey().isBlank() ? "/api/admin/media/" + row.getId() + "/cover" : null;
         return new AdminMediaVO(
                 row.getId(),
                 owner,
@@ -142,7 +148,9 @@ public class AdminService {
                 row.getHeight(),
                 row.getDurationMs(),
                 row.getProcessedAt(),
-                row.getProcessError()
+                row.getProcessError(),
+                playbackSize,
+                coverUrl
         );
     }
 

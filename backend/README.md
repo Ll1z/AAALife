@@ -1,4 +1,4 @@
-# 半亩 后端（第 1–4 期：基础 + 好友体系 + 管理员后台 + 媒体处理/资源告警/欢迎邮件）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
+# 半亩 后端（第 1–4 期：基础 + 好友体系 + 管理员后台 + 媒体处理/资源告警/欢迎邮件 + 4b 流畅播放/封面/MOV）（Spring Boot 3 + MyBatis-Plus + MySQL 8 + JWT）
 
 > **开源仓库说明**：本仓库不包含 `.env` 与 `.mvn/maven.config`（后者是本机把 Maven repo 指向 F 盘 `F:/AAALife-dev/m2repo` 的私有配置，已 gitignore）。克隆后直接 `mvn -q -DskipTests package` 即可使用默认 Maven 仓库；下文出现的 F 盘路径均为本机实测环境示例。
 
@@ -12,6 +12,8 @@
 > **第 3 期管理员后台（task-8）已合入**：独立 `admin_access_token` / `admin_refresh_token` Cookie 与管理员登录/刷新/退出、两层内存登录限流（账号键按解析后 uid、可信客户端 IP、per-IP 5 次 + 账号级 20 次）、只读总览/用户/全部素材（含 PRIVATE）/好友/好友申请、管理员 stream/download（复用 Range 逻辑、no-store）、全接口 no-store。安全修复见 §7.7、§8.3、§9、§10。
 >
 > **第 4 期已合入**：① 媒体压缩/转码流水线（上传返回 PENDING → 进程内 worker 轮询：图片 ImageMagick 长边 1920/去 EXIF/按格式质量；视频 ffprobe+ffmpeg 1080p/30fps/CRF25/H.264 High/AAC128k/faststart/去元数据；`process_status` 状态机与访问语义；`MEDIA_PROCESSING_ENABLED=false` 为 legacy 兼容）；② 注册欢迎邮件（SMTP 开启时事务 afterCommit 后 best-effort 发送；失败不影响注册）；③ `GET /api/admin/system` 服务器资源 + 存储/流量告警阈值 + 每 5 分钟定时告警邮件（同 key+level cooldown、切换 level 立即发）。详见 §11。
+>
+> **第 4b 期已合入（2026-12-23）**：新上传视频双产物——**main**（1080p 主文件，download；H.264+yuv420p+≤1080p+≤30fps+AAC/无音轨时仅 remux copy 不重编码）+ **playback**（默认 720p ≈1.5Mbps，stream；main ≤720p 且总码率 ≤1.5Mbps 时复用 main，`playback_key=storage_key`）+ **cover**（视频从 main 抽帧、图片从 main 生成 640 JPEG）；playback/cover 失败 best-effort 降级，仅 main 失败才 FAILED；`stream`=默认播放流、`download`=main；新增 `/api/media/{id}/cover`、`/api/admin/media/{id}/cover`；支持 `.mov`（`video/quicktime`，H.264 只 remux、HEVC 转 H.264）；`MediaVO`/`AdminMediaVO` 末尾加 `playbackSize`/`coverUrl`；admin `mediaBytes` 去重计 main+独立 playback+cover；`sql/04_phase4b_playback_cover.sql`（旧行全 NULL 不动，现有 id17/id18 不重处理）。详见 §12。
 
 ## 1. 技术栈与要求
 
@@ -313,6 +315,10 @@ backend/
 
 | 测试 | 命令 | 结果 |
 |---|---|---|
+| **第 4b 期 · 纯逻辑单测** | `mvn '-Dmaven.repo.local=F:/AAALife-dev/m2repo' test`（`backend/`） | **104/104 通过**（12 个测试类；`logs/phase4b-junit.log`；含 remux/复用/720p ABR/封面/MOV/worker 落位清理/VO 与 62 项旧单测） |
+| **第 4b 期 · 新特性 HTTP（legacy）** | `node scripts/phase4b-smoke.mjs`（本地 8080，`MEDIA_PROCESSING_ENABLED=false`） | **PASS=72, FAIL=0**（`logs/phase4b-smoke-run2.log`）：MOV 接受/拒绝、stream=playback（含 Range 206）/download=main、复用 main、cover 权限/非 READY/40404/admin no-store、overview 去重计费、DELETE 清理；自动清理 `p4b_*` |
+| **第 4b 期 · 旧回归（legacy）** | `smoke-test.mjs` → `security-regression.mjs` → `friend-smoke.mjs` → `admin-smoke.mjs`；并重跑 `phase4-smoke.mjs` | **477/0**（`logs/phase4b-regress-smoke.log`）、**94/0**（`logs/phase4b-regress-security.log`）、**268/0**（`logs/phase4b-regress-friend.log`）、**396/0**（`logs/phase4b-regress-admin.log`）；phase4-smoke **72/0**（`logs/phase4b-phase4-smoke.log`）；旧脚本仅把 upload-rules 扩展名/accept 断言加 mov/quicktime |
+| **第 4b 期 · 本地运行态** | 本地 MySQL 3307 执行 `sql/04_phase4b_playback_cover.sql`；`stop.ps1` → `mvn -DskipTests package`（`logs/phase4b-package.log`，BUILD SUCCESS）→ `start.ps1` | 04 已执行（旧 1 条素材 id51 新列全 NULL、旧字段未变；测试后 media 仍仅 1 行）；重启后 PID 28884（后续重启以 `backend/logs/backend.pid` 为准）；`start.ps1` 修复日志跨天轮转时“已就绪”误报（改为读日志尾部并按本次 PID 匹配），BOM 保留；本地 `.env` 仍 `MEDIA_PROCESSING_ENABLED=false`（未新增必填项） |
 | **第 4 期 · 纯逻辑单测** | `mvn '-Dmaven.repo.local=F:/AAALife-dev/m2repo' test`（`backend/`） | **62/62 通过**（7 个测试类：命令/解析/状态访问/告警/邮件；不连 DB/SMTP/ffmpeg；`logs/phase4-junit.log`；见 §11.7） |
 | **第 4 期 · 新特性 HTTP（legacy）** | `node scripts/phase4-smoke.mjs`（本地 8080，`MEDIA_PROCESSING_ENABLED=false`） | **PASS=72, FAIL=0**（`logs/phase4-smoke-run1.log`）：列表状态过滤、详情/stream/download 40930/40931/40402、admin 素材 processError、PATCH/DELETE 非 READY、`/api/admin/system` 权限/no-store/结构/流量 85% WARNING/92% CRITICAL/缺失 available=false、欢迎邮件 SMTP=false 跳过；自动清理 `p4test_*` 并恢复 traffic 文件 |
 | **第 4 期 · 旧回归（legacy；新上限 20MiB/1GiB）** | `smoke-test.mjs` → `security-regression.mjs` → `friend-smoke.mjs` → `admin-smoke.mjs`（本地 8080，同一构建 PID 23936） | **477/0**（`logs/phase4-regress-smoke.log`）、**94/0**（`logs/phase4-regress-security.log`）、**268/0**（`logs/phase4-regress-friend.log`）、**396/0**（`logs/phase4-regress-admin.log`）；仅把脚本中 50MiB/2GiB 回退默认值与文案改为新默认，安全断言未削弱 |
@@ -483,3 +489,75 @@ backend/
 - `node backend/scripts/phase4-smoke.mjs`（本地 legacy 模式，真实 HTTP + MySQL + 日志；不依赖 ffmpeg）：**72/72 通过**（`logs/phase4-smoke-run1.log`）。覆盖列表状态过滤、详情/stream/download 全规则、admin 素材 processError 与 stream 40930/40931、PATCH/DELETE 非 READY、`/api/admin/system` 权限/no-store/结构/traffic 缺失/85% WARNING/92% CRITICAL/50% 无告警、无敏感信息、欢迎邮件 SMTP=false 跳过日志；自动清理 `p4test_*` 与恢复 traffic 文件。
 - 旧回归（legacy 模式：`MEDIA_PROCESSING_ENABLED=false`，新上限 20MiB/1GiB）：`smoke-test.mjs` **477/0**、`security-regression.mjs` **94/0**、`friend-smoke.mjs` **268/0**、`admin-smoke.mjs` **396/0**，全部通过（日志 `logs/phase4-regress-*.log`）；旧测试仅把 50MiB/2GiB 回退默认值与文案改为新默认，安全断言未削弱。`phase4-smoke` 先跑（72/0），旧回归随后依次跑；`admin-smoke` 会 logout 管理员（按既有约定）。
 - 真实媒体处理（ffmpeg/ImageMagick、1GiB、重启恢复、图片/视频并发）由 lead 在生产 Linux 验证；建议检查 worker 日志 `素材处理开始/完成/失败`、`PROCESSING→PENDING 重置数` 与 `media` 行字段。
+
+## 12. 第 4b 期（流畅播放 720p≈1.5Mbps + 1080p 下载主文件 + 封面 + MOV/HEVC + 小视频不重编码）
+
+> 契约：`F:/AAALife-dev/phase4b_contract.md`。目标：华为云 EIP 2Mbps 下视频优先流畅播放；新视频同时保留 1080p 主文件供下载；现有视频（生产 id17/id18）**不重新处理、不改行/文件**；旧素材无 playback/cover 时行为与字段保持原样（`playbackSize=null`、`coverUrl=null`）。
+
+### 12.1 数据库（`sql/04_phase4b_playback_cover.sql` + `sql/01_schema.sql`）
+
+- `media` 追加（全部 NULL 默认、不 UPDATE 旧行、不加索引、不改旧列语义）：`playback_key VARCHAR(255)`、`playback_size BIGINT UNSIGNED`、`playback_width/height INT UNSIGNED`、`cover_key VARCHAR(255)`、`cover_size BIGINT UNSIGNED`、`cover_mime VARCHAR(64)`、`cover_width/height INT UNSIGNED`。
+- 旧库（已执行 03）停服备份后执行 `04_phase4b_playback_cover.sql` **一次**；新库直接 `01_schema.sql`（已含全部列）。旧行全部 NULL，worker 只处理 `process_status='PENDING'` 的新上传，不回溯、不重转码。
+- 本地 MySQL 3307 已执行 04；本地既有 1 条素材（id51）新列保持 NULL，`process_status` 等旧字段未变。**未触碰生产 id17/id18**。
+- 删除/失败清理：`storage` + playback（仅当 `playback_key` 非空且 ≠ `storage_key`）+ `cover` + 由 storageKey 派生的 `-playback.mp4`/`-cover.jpg` 固定候选（清理「落位后 DB 未写回」的中断遗留；不存在为空操作），`LinkedHashSet` 去重避免重复删。
+
+### 12.2 配置（均有默认，旧 `.env` 无需新增必填项）
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `MEDIA_VIDEO_PLAYBACK_MAX_LONG_EDGE` / `MEDIA_VIDEO_PLAYBACK_MAX_SHORT_EDGE` | `1280` / `720` | 播放版目标：横屏/方形 1280x720，竖屏 720x1280；只缩不放；even |
+| `MEDIA_VIDEO_PLAYBACK_VIDEO_BITRATE` | `1300k` | `-b:v` 单遍 ABR |
+| `MEDIA_VIDEO_PLAYBACK_MAXRATE` | `1500k` | `-maxrate` |
+| `MEDIA_VIDEO_PLAYBACK_BUFSIZE` | `3000k` | `-bufsize` |
+| `MEDIA_VIDEO_PLAYBACK_AUDIO_BITRATE` | `128k` | 有音轨时 AAC 128k/48k/2ch（无音轨 `-an`） |
+| `MEDIA_VIDEO_PLAYBACK_PRESET` | `veryfast` | libx264 preset（High/yuv420p） |
+| `MEDIA_VIDEO_PLAYBACK_REUSE_MAX_BPS` | `1500000` | main ≤720p 且 `file_size*8*1000/duration_ms ≤ 该值` → 复用 main，不额外编码 |
+
+`AppProperties.Media` 末尾追加上述 8 字段；`application.yml` `app.media.video-playback-*` 与 `.env.example` 已同步；封面固定常量在 `MediaCommandBuilder`（`COVER_MAX_EDGE=640`、`COVER_JPEG_QUALITY=82`、视频 `-q:v 3`）。
+
+### 12.3 视频产物语义（`MediaProcessingService` + `MediaProcessingWorker`）
+
+- **main（download 始终用；`storage_key`/`file_size` 仍是主文件）**：
+  - **remux 不重编码**条件（`MediaCommandBuilder.canRemuxMain`）：`h264` + `pix_fmt=yuv420p` + 尺寸已在 1080p 上限内（`fitsWithin`：横/方 1920x1080、竖 1080x1920）+ 平均 fps >0 且 ≤30 + 音频为 AAC 或没有音轨。命中 →
+    `ffmpeg -nostdin -y -i src -map 0:v:0 -map 0:a:0? -c copy -movflags +faststart -map_metadata -1 -map_chapters -1 out.mp4`（视频/音频都 copy；输出 MP4；`originalName` 改 `.mp4`；mime `video/mp4`）。
+  - 否则走既有 1080p CRF25/H.264 High/yuv420p/AAC128/30fps 上限转码（HEVC、10bit、4K、>30fps、非 AAC 音轨等）。`.mov` H.264/AAC 合规 → 仅 remux；HEVC `.mov` → 转 H.264。
+  - main/remux/转码失败 → 抛 `MediaProcessException` → worker 标 `FAILED` + 安全 `process_error`（如「视频转码失败，请稍后重试」）+ 删原文件/产物；**main 失败才 FAILED**。
+  - main 输出 ffprobe 复检：尺寸 ≤1080p、H.264/yuv420p、有音轨时 AAC 且未丢失、avg fps ≤30（未知跳过）；否则按校验失败（`视频处理结果校验失败，请稍后重试`）。
+- **playback（`stream` 默认播放流；`playback_key` 可=storage_key）**：
+  - 复用条件（`canReusePlayback`）：main 宽高 even 且 ≤720p（1280x720；竖屏 720x1280；不放大）且 `file_size*8*1000/duration_ms ≤ MEDIA_VIDEO_PLAYBACK_REUSE_MAX_BPS` → **不编码**；`playback_key=storage_key`、`playback_size=file_size`、宽高=main 宽高。
+  - 否则由 **main** 生成 720p 播放版：`-vf scale=…[,fps=30]`（仅 main fps>30 才加 fps；≥720p 才 scale）、`-c:v libx264 -preset veryfast -b:v 1300k -maxrate 1500k -bufsize 3000k -profile:v high -pix_fmt yuv420p`（**不写 -crf**）、有音轨 `-c:a aac -b:a 128k -ar 48000 -ac 2` / 无音轨 `-an`、`-movflags +faststart -map_metadata -1 -map_chapters -1`；输出 `{storage_base}-playback.mp4`（`playback_key` 为派生 key，`originalName` 仍 `.mp4`）。
+  - 输出 ffprobe 校验：尺寸 ≤1280x720、h264/yuv420p、音轨存在性与 AAC、fps≤30；总码率合理（`isReasonablePlaybackBitrate`：≤`max(1.6Mbps, 2×maxrate)`）；失败/超时 → **WARN 降级**（`playback=null`，`stream` 回退 main），不影响 READY。
+- **cover（`cover_key` 独立 JPEG 文件 `{storage_base}-cover.jpg`，`cover_mime=image/jpeg`）**：
+  - 视频：从 main 在 `min(1.0s, duration/3)` 抽 1 帧：`ffmpeg -ss <t> -i main -map 0:v:0 -frames:v 1 -update 1 -an -vf scale=<w>:<h> -c:v mjpeg -q:v 3 -map_metadata -1 -f image2 out.jpg`；目标 `targetForVideo(mainW, mainH, 640, 640)`（等比、不放大、even）。
+  - 图片：从 main（压缩产物；保留原图时用原图）`convert <main>[gif[0]] -auto-orient -resize 640x640> -background white -alpha remove -alpha off -strip -quality 82 out.jpg`（透明 PNG/GIF 白底 flatten；GIF 取第一帧）。
+  - 均用 `identify` 校验封面尺寸 ≤640；失败/超时/校验不过 → WARN 降级（cover 字段 null、`coverUrl=null`），不影响 READY。体积 >100KB 只 WARN（目标 <100KB）。
+- **落位与 READY 时机**：service 返回 main 临时文件 + playback（复用 or 临时文件）+ cover 临时文件；worker 在 main+playback 尝试+cover 尝试 **全部完成** 后，先检查行仍存在/PROCESSING，再依次落位 main → playback → cover（后两者落位失败也 WARN 降级），最后**一次条件 UPDATE** 写 READY + 全部新字段。
+  - 第 4b 期新增列：`playback_key/playback_size/playback_width/playback_height/cover_key/cover_size/cover_mime/cover_width/cover_height`；失败时这些列置 NULL。
+  - 写回未命中（行被并发删除/状态变更）→ 删除已落位的 main（仅 mainMoved）、moved playback、moved cover；`finally` 清理未落位临时文件；`markFailed` 删除 `MediaArtifactKeys.cleanupKeys(media)` 全部 key（含派生候选）。
+  - 落位阶段失败（IO）处理：main 替换失败 → 按 main 失败标 FAILED；playback/cover 落位失败 → 删除目标残留并降级为 null，继续 READY。
+- **进程中断/重启**：维持原语义——中断不标 FAILED，保留 PROCESSING，启动重置 PENDING 重跑；重跑会覆盖派生 key；无新增定时任务，图片/视频各 1 并发、总并发 2、线程池 4 不变。
+
+### 12.4 API 字段与端点
+
+- `MediaVO` 末尾追加：`playbackSize`（默认播放流字节数；无播放版/旧视频/图片 null；复用 main 时=fileSize）、`coverUrl`（READY 且有封面：`/api/media/{id}/cover`；否则 null）。**不暴露** `playback_key/cover_key`。
+- `AdminMediaVO` 末尾追加：`playbackSize`、`coverUrl`（`/api/admin/media/{id}/cover`）。`AdminQueryMapper.MEDIA_SELECT` 已加全部新列；admin 查询 SQL 仍显式列清单。
+- `streamUrl` 语义不变（`/api/media/{id}/stream`），后端 `stream` 改为 `MediaService.openPlaybackContent`：有 `playback_key` 用 playback 文件（大小/路径），否则 main；mime 仍取 `media.mime_type`（新视频 video/mp4）；Range 206/416 复用 `MediaStreamWriter`。无 playback（旧视频/图片/降级）→ main。
+- `downloadUrl` 语义不变，`download`/`openContent` **始终 main**（`storage_key`）。管理员 stream 同样走 playback；管理员 download 走 main。
+- 新端点：
+  - `GET /api/media/{id}/cover`（`@PublicApi`，普通端 `Cache-Control: private, no-cache`）
+  - `GET /api/admin/media/{id}/cover`（`@AdminApi` 类级保护；`Cache-Control: no-store`）
+  - 鉴权顺序与 detail/stream 相同：`assertCanView`（游客/PRIVATE 40100、非好友 FRIENDS 40301、不存在 40402）→ `MediaProcessAccessPolicy`（非 READY：非 owner 40402；owner/admin 40930/40931）→ 无 `cover_key`/文件缺失 → **40404**。
+  - 响应：`Content-Type=cover_mime`（image/jpeg）、`Content-Length`、`X-Content-Type-Options: nosniff`、`Cache-Control` 如上；不支持 Range（忽略并返回完整 200）；`Content-Disposition: inline`。
+  - `MediaStreamWriter.writeCover` 用 FileChannel 分块输出；不打日志字节；封面缺文件只 40404。
+- `.mov`：`FileValidator.VIDEO_EXTENSIONS=["mp4","webm","mov"]`；`ACCEPT` 追加 `video/quicktime`；`SPECS` mov → `video/quicktime`；魔数 `ftyp@4`（含 qt 品牌），兼容经典 QuickTime 顶层 atom（`moov/mdat/wide/free@4`）；`.mov` 输出 `.mp4`/originalName 改 `.mp4`（`originalNameToMp4` 已支持，测试含 `clip.mov`）。`.m4v` 未加。`/api/meta/upload-rules` 自动返回含 mov；旧测试断言已更新为 `["mp4","webm","mov"]` 与含 quicktime 的 accept。
+- admin 概览 `mediaBytes`（`AdminQueryMapper.sumMediaBytes`）改为去重公式：
+  `SUM(file_size + CASE WHEN playback_key IS NOT NULL AND playback_key <> storage_key THEN COALESCE(playback_size,0) ELSE 0 END + COALESCE(cover_size,0))`。
+  复用 main（playback_key=storage_key）时不重复计；旧行/无产物时与旧 SUM(file_size) 等价；`uploadsBytes` 仍遍历 uploads 实际占用。
+- `MediaProcessAccessPolicy` 未改；`ErrorCode` 未新增（仍 40930/40931/40404）。
+
+### 12.5 第 4b 期测试（本地）
+
+- `mvn test`（JUnit 5，纯逻辑/mock，不连 DB/SMTP/ffmpeg）：**104/104 通过**（12 个测试类；`logs/phase4b-junit.log`）。新增/更新：`MediaCommandBuilderTest`(31：remux 条件/命令、复用条件/边界、720p ABR 命令/竖屏/低帧率/无音轨、封面命令/时间点、MOV 命名、码率解析/合理性)、`MediaProbeParserTest`(8：codec/pix_fmt/audioCodec、HEVC 10bit)、`FileValidatorMovTest`(9：ftyp/qt/经典 atom、MIME/魔数/头像/超限)、`MediaArtifactKeysTest`(5：派生 key/清理去重/复用/旧行)、`MediaPhase4bVoTest`(8：MediaVO/AdminMediaVO playbackSize/coverUrl/非 READY 隐藏/旧行 null)、`MediaProcessingServicePhase4bTest`(4：合规 720p remux+复用 main+封面；HEVC 4K60 转码且 playback/封面失败降级不抛；main 失败抛安全文案并清临时文件；1080p 高码率生成独立 720p playback)、`MediaProcessingWorkerPhase4bTest`(2：成功落位 main/playback/cover 并一次 UPDATE 写 READY+新列；main 失败标 FAILED 并去重删除 storage+派生 playback+派生 cover)；其余 62 项旧单测保持通过。
+- `node backend/scripts/phase4b-smoke.mjs`（legacy 模式，真实 HTTP + MySQL + 手动模拟 playback/cover 文件/字段；不依赖 ffmpeg）：结果见 §9 新增行。覆盖 MOV 接受/拒绝、upload-rules、legacy 新字段 null、stream=playback（含 Range）/download=main、复用 main、cover 端点权限/非 READY/40404/admin no-store、Admin VO/列表、overview 去重计费、DELETE 清理与计数回落；自动清理 `p4b_*`。
+- 旧回归（legacy）：`smoke-test.mjs` **477/0**、`security-regression.mjs` **94/0**、`friend-smoke.mjs` **268/0**、`admin-smoke.mjs` **396/0**（日志 `logs/phase4b-regress-*.log`）；并重跑 `phase4-smoke.mjs` **72/0**（`logs/phase4b-phase4-smoke.log`）。旧测试仅更新 upload-rules 的扩展名/accept 断言（加入 mov/quicktime），其余安全断言未削弱。frontend 报旧 E2E phase1 89/89、phase2 45/45、admin 59/59 在 4b legacy 后端通过。
+- **未覆盖/待生产验证**：真实 ffmpeg/ImageMagick 产物与码率（remux 大小≈源、HEVC 10bit、4K60、720p ABR 实测码率、faststart、封面抽帧质量/体积、GIF/透明 PNG flatten）、真实 2Mbps 网络播放、旧 id17/id18 行/文件/mtime 未变、并发/重启恢复、`.mov` 真文件（含 ftyp/qt 变体）。本机无 ffmpeg/ImageMagick，以上由 lead 在生产验证。

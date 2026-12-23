@@ -138,8 +138,28 @@ public class UserAssembler {
                 media.getWidth(),
                 media.getHeight(),
                 media.getDurationMs(),
-                media.getProcessedAt()
+                media.getProcessedAt(),
+                playbackSize(media),
+                coverUrl(media, "/api/media/" + media.getId() + "/cover")
         );
+    }
+
+    /** 第 4b 期：默认播放流字节数；无播放版（旧视频/图片）为 null；复用 main 时 = fileSize。 */
+    private Long playbackSize(Media media) {
+        if (media.getPlaybackKey() == null || media.getPlaybackKey().isBlank()) {
+            return null;
+        }
+        if (media.getPlaybackSize() != null) {
+            return media.getPlaybackSize();
+        }
+        return media.getFileSize() == null ? 0L : media.getFileSize();
+    }
+
+    /** 第 4b 期：READY 且有封面才返回 URL（普通端 /api/media/{id}/cover）；旧行/非 READY → null。 */
+    static String coverUrl(Media media, String urlWhenPresent) {
+        ProcessStatus status = media.getProcessStatus() == null ? ProcessStatus.READY : media.getProcessStatus();
+        boolean hasCover = media.getCoverKey() != null && !media.getCoverKey().isBlank();
+        return status == ProcessStatus.READY && hasCover ? urlWhenPresent : null;
     }
 
     public String homepagePath(String username) {

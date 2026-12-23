@@ -49,6 +49,8 @@ const router = useRouter()
 
 const isVideo = computed(() => props.media?.mediaType === 'VIDEO')
 const visibility = computed(() => visibilityMeta(props.media?.visibility ?? null))
+/** 第 4b 期：新视频有 720p 流畅播放版时展示说明；旧视频 / 图片（playbackSize=null）不显示 */
+const hasPlayback = computed(() => props.media?.playbackSize != null)
 const currentIndex = computed(() => {
   if (!props.media) return -1
   return props.items.findIndex((item) => item.id === props.media?.id)
@@ -324,6 +326,7 @@ function goOwner(): void {
               ref="videoEl"
               class="preview__video"
               :src="streamSrc"
+              :poster="media.coverUrl || undefined"
               controls
               playsinline
               preload="metadata"
@@ -433,6 +436,13 @@ function goOwner(): void {
               <dd class="fact__text">
                 {{ formatFileSize(media.fileSize) }}
                 <span class="fact__muted">· {{ isVideo ? '视频' : '照片' }}</span>
+              </dd>
+            </div>
+            <div v-if="hasPlayback" class="fact preview__playback-note">
+              <dt>播放说明</dt>
+              <dd class="fact__text">
+                默认流畅播放；下载为高清主文件
+                <span class="fact__muted">· 流畅版 {{ formatFileSize(media.playbackSize) }}</span>
               </dd>
             </div>
             <div class="fact">

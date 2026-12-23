@@ -11,7 +11,8 @@ import java.time.LocalDateTime;
 @JsonPropertyOrder({
         "id", "owner", "title", "description", "mediaType", "originalName", "mimeType",
         "fileSize", "visibility", "createdAt", "updatedAt", "streamUrl", "downloadUrl",
-        "processStatus", "originalSize", "width", "height", "durationMs", "processedAt", "processError"
+        "processStatus", "originalSize", "width", "height", "durationMs", "processedAt", "processError",
+        "playbackSize", "coverUrl"
 })
 public record AdminMediaVO(
         Long id,
@@ -33,6 +34,8 @@ public record AdminMediaVO(
         Integer height,
         Long durationMs,
         LocalDateTime processedAt,
-        String processError
+        String processError,
+        Long playbackSize,
+        String coverUrl
 ) {
 }

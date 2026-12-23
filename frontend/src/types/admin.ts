@@ -93,6 +93,11 @@ export interface AdminMediaVO {
   processedAt: string | null
   /** 失败原因（简短安全文案，≤255）；仅 FAILED 时有值 */
   processError: string | null
+  /* ---------- 第 4b 期 · 流畅播放 / 封面（旧行 / legacy 为 null） ---------- */
+  /** 默认播放流字节数；复用主文件时 = fileSize；旧视频 / 图片 / legacy 为 null */
+  playbackSize?: number | null
+  /** READY 且有封面时的封面图 URL（/api/admin/media/{id}/cover）；旧行 / legacy 为 null */
+  coverUrl?: string | null
 }
 
 /** 好友关系（每个好友对只返回一条，userA.id < userB.id） */

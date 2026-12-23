@@ -60,15 +60,28 @@ public class MediaController {
     @PublicApi
     @GetMapping("/{id}/stream")
     public void stream(@PathVariable Long id, HttpServletRequest request, HttpServletResponse response) {
-        MediaService.MediaContent content = mediaService.openContent(AuthContext.getCurrentUser(request), id);
+        // 第 4b 期：stream 走默认播放流（有 playback_key 用 720p 流畅版，否则 main）；旧素材/图片仍 main
+        MediaService.MediaContent content = mediaService.openPlaybackContent(AuthContext.getCurrentUser(request), id);
         mediaStreamWriter.writeStream(request, response, content);
     }
 
     @PublicApi
     @GetMapping("/{id}/download")
     public void download(@PathVariable Long id, HttpServletRequest request, HttpServletResponse response) {
+        // 第 4b 期：download 始终 main（1080p/合规原画质主文件）
         MediaService.MediaContent content = mediaService.openContent(AuthContext.getCurrentUser(request), id);
         mediaStreamWriter.writeDownload(response, content);
+    }
+
+    /**
+     * 第 4b 期：封面（独立 JPEG）。权限/状态与 detail/stream 相同（非 READY：非 owner 40402，owner 40930/40931）；
+     * 无封面 → 40404。普通端 Cache-Control: private, no-cache；不支持 Range。
+     */
+    @PublicApi
+    @GetMapping("/{id}/cover")
+    public void cover(@PathVariable Long id, HttpServletRequest request, HttpServletResponse response) {
+        MediaService.CoverContent cover = mediaService.openCover(AuthContext.getCurrentUser(request), id);
+        mediaStreamWriter.writeCover(response, cover, "private, no-cache");
     }
 
     @UserApi

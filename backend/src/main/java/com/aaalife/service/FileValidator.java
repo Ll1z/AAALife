@@ -30,8 +30,8 @@ import java.util.Set;
 public class FileValidator {
 
     public static final List<String> IMAGE_EXTENSIONS = List.of("jpg", "jpeg", "png", "gif", "webp");
-    public static final List<String> VIDEO_EXTENSIONS = List.of("mp4", "webm");
-    public static final String ACCEPT = "image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm";
+    public static final List<String> VIDEO_EXTENSIONS = List.of("mp4", "webm", "mov");
+    public static final String ACCEPT = "image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime";
 
     private record Spec(MediaKind kind, String mime) {
     }
@@ -43,7 +43,8 @@ public class FileValidator {
             "gif", new Spec(MediaKind.IMAGE, "image/gif"),
             "webp", new Spec(MediaKind.IMAGE, "image/webp"),
             "mp4", new Spec(MediaKind.VIDEO, "video/mp4"),
-            "webm", new Spec(MediaKind.VIDEO, "video/webm")
+            "webm", new Spec(MediaKind.VIDEO, "video/webm"),
+            "mov", new Spec(MediaKind.VIDEO, "video/quicktime")
     );
 
     private static final int MAGIC_HEAD_BYTES = 16;
@@ -79,7 +80,7 @@ public class FileValidator {
         if (spec == null || !allowedKinds.contains(spec.kind())) {
             throw unsupported(imageOnly
                     ? "文件类型不支持：头像仅支持 jpg、jpeg、png、gif、webp 图片"
-                    : "文件类型不支持：仅支持 jpg、jpeg、png、gif、webp、mp4、webm");
+                    : "文件类型不支持：仅支持 jpg、jpeg、png、gif、webp、mp4、webm、mov");
         }
 
         // 2) 声明 MIME：空或 application/octet-stream 视为未声明；否则必须与扩展名标准 MIME 一致
@@ -140,6 +141,10 @@ public class FileValidator {
             // ISO BMFF：前 4 字节为 box size，偏移 4 起为 "ftyp"
             case "mp4" -> asciiAt(head, 4, "ftyp");
             case "webm" -> bytesAt(head, 0, 0x1A, 0x45, 0xDF, 0xA3);
+            // .mov（QuickTime / ISO BMFF）：ftyp@4（含 qt 品牌）；另兼容无 ftyp 的经典 QuickTime 顶层 atom
+            case "mov" -> asciiAt(head, 4, "ftyp")
+                    || asciiAt(head, 4, "moov") || asciiAt(head, 4, "mdat")
+                    || asciiAt(head, 4, "wide") || asciiAt(head, 4, "free");
             default -> false;
         };
     }

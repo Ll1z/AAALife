@@ -60,103 +60,65 @@ const processHint = computed(() => {
   return isVideo.value ? '正在转码，稍后可见' : '正在压缩，稍后可见'
 })
 
-const videoEl = ref<HTMLVideoElement | null>(null)
-const playing = ref(false)
+/* ---------------------- 第 4b 期 · 封面 / 静态占位（卡片绝不加载视频流） ---------------------- */
 
-/* ---------------------- 预览流加载失败重试 ---------------------- */
-
+/**
+ * 卡片只加载封面：
+ *  - READY 且 coverUrl 非空（图片 / 视频）：用 cover 图（lazy），不请求 stream；
+ *  - READY 图片无 cover（旧图）：保持旧逻辑，用 streamUrl 作为缩略图；
+ *  - READY 视频无 cover（旧视频 id17/id18）：静态占位 + 播放图标，绝不渲染 <video> / 不请求 stream。
+ * 卡片内已彻底移除 <video>、首帧 seek 与悬停自动播放；只有点击打开 PreviewDialog 才请求 streamUrl。
+ */
 const mediaFailed = ref(false)
 const reloadTick = ref(0)
 
+const hasCover = computed(() => isReady.value && Boolean(props.media.coverUrl))
+const useStreamImage = computed(() => isReady.value && !isVideo.value && !hasCover.value)
+
 /** 重试时附加无意义 query 以绕过浏览器失败缓存；不携带 token（仍走 Cookie） */
-const streamSrc = computed(() => {
-  if (reloadTick.value === 0) return props.media.streamUrl
-  const separator = props.media.streamUrl.includes('?') ? '&' : '?'
-  return `${props.media.streamUrl}${separator}_retry=${reloadTick.value}`
+const visualSrc = computed(() => {
+  const base = hasCover.value ? props.media.coverUrl || '' : props.media.streamUrl
+  if (!base || reloadTick.value === 0) return base
+  const separator = base.includes('?') ? '&' : '?'
+  return `${base}${separator}_retry=${reloadTick.value}`
+})
+
+/** 供 E2E / 调试：cover | image-stream | video-placeholder | processing | failed */
+const cardVisual = computed(() => {
+  if (!isReady.value) return isFailed.value ? 'failed' : 'processing'
+  if (hasCover.value) return 'cover'
+  if (isVideo.value) return 'video-placeholder'
+  return 'image-stream'
+})
+
+/** 视频仅在有封面时显示居中播放徽标；无封面时由静态占位自身展示图标 + 说明 */
+const showPlayBadge = computed(
+  () => isVideo.value && isReady.value && hasCover.value && !mediaFailed.value,
+)
+
+const failedLabel = computed(() => {
+  if (hasCover.value) return '封面暂时没有加载出来'
+  return isVideo.value ? '视频暂时没有加载出来' : '照片预览暂时没有加载出来'
 })
 
 watch(
-  () => [props.media.id, props.media.streamUrl, processStatus.value],
+  () => [props.media.id, props.media.coverUrl, props.media.streamUrl, processStatus.value] as const,
   () => {
     mediaFailed.value = false
     reloadTick.value = 0
-    playing.value = false
   },
 )
 
 function retryLoad(): void {
-  // 变更 key + 追加 _retry 参数：图片与视频都会以全新元素重新加载
+  // 变更 key + 追加 _retry 参数：封面或旧图片 stream 会以全新元素重新加载
   mediaFailed.value = false
   reloadTick.value += 1
-  playing.value = false
-}
-
-/* ---------------------- 视频：首帧 + 悬停静音预览 ---------------------- */
-
-function onVideoLoaded(): void {
-  const el = videoEl.value
-  if (!el) return
-  // 让视频在卡片里显示首帧（Chrome 等浏览器 preload=metadata 时需轻微 seek 才会绘制首帧）
-  if (el.currentTime === 0) {
-    try {
-      const duration = Number.isFinite(el.duration) ? el.duration : 0
-      el.currentTime = duration > 0 ? Math.min(0.12, duration * 0.1) : 0.05
-    } catch {
-      // 忽略：部分格式不支持 seek
-    }
-  }
-}
-
-function canHoverPreview(): boolean {
-  if (typeof window === 'undefined') return false
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-  return window.matchMedia('(hover: hover) and (pointer: fine)').matches
-}
-
-let hoverToken = 0
-
-function onStageEnter(): void {
-  if (!isVideo.value || !isReady.value || mediaFailed.value || props.busy) return
-  if (playing.value) return
-  const el = videoEl.value
-  if (!el) return
-  if (!canHoverPreview()) return
-  const token = ++hoverToken
-  try {
-    const promise = el.play()
-    if (promise) {
-      void promise
-        .then(() => {
-          if (token !== hoverToken) el.pause()
-        })
-        .catch(() => {
-          // 自动播放被策略拦截或视频未就绪：保持静态首帧即可
-        })
-    }
-  } catch {
-    // 忽略
-  }
-}
-
-function onStageLeave(): void {
-  hoverToken += 1
-  const el = videoEl.value
-  if (!el) return
-  if (!el.paused) el.pause()
-  if (el.readyState >= 1 && el.currentTime > 0.4) {
-    try {
-      el.currentTime = 0.05
-    } catch {
-      // 忽略
-    }
-  }
 }
 
 function handlePreview(): void {
   // 非 READY（处理中 / 处理失败）禁止预览、播放；状态由覆盖层说明
   if (!isReady.value) return
-  // 打开预览前先暂停卡片内的悬停预览，避免弹窗下方继续播放/发声
-  if (isVideo.value) onStageLeave()
+  // 预览弹窗里才会创建 <video> 并请求 streamUrl（新视频为 720p 流畅播放版）
   emit('preview', props.media)
 }
 
@@ -181,37 +143,27 @@ function handleVisibilityCommand(command: string | number | object): void {
     :data-process-status="processStatus"
     :data-media-id="media.id"
   >
-    <div class="media-card__stage" @mouseenter="onStageEnter" @mouseleave="onStageLeave">
-      <!-- 图片：同源 Cookie 鉴权，lazy 加载；非 READY 不请求 stream（后端会 40930 / 40931） -->
+    <div class="media-card__stage" :data-card-visual="cardVisual">
+      <!-- 封面优先（图片 + 视频）；旧图片无 cover 回退 streamUrl；非 READY 不加载任何媒体 -->
       <img
-        v-if="isReady && !isVideo"
-        :key="`img-${media.id}-${reloadTick}`"
+        v-if="isReady && (hasCover || useStreamImage)"
+        :key="`visual-${media.id}-${reloadTick}`"
         class="media-card__visual"
-        :src="streamSrc"
-        :alt="media.title || media.originalName || '照片'"
+        :class="{ 'media-card__cover': hasCover }"
+        :src="visualSrc"
+        :alt="media.title || (isVideo ? '视频封面' : media.originalName || '照片')"
         loading="lazy"
         decoding="async"
         @error="mediaFailed = true"
       />
 
-      <!-- 视频：preload=metadata 展示首帧；点击打开带 controls 的预览弹窗 -->
-      <video
-        v-else-if="isReady"
-        :key="`video-${media.id}-${reloadTick}`"
-        ref="videoEl"
-        class="media-card__visual"
-        :src="streamSrc"
-        muted
-        loop
-        playsinline
-        preload="metadata"
-        tabindex="-1"
-        aria-hidden="true"
-        @loadedmetadata="onVideoLoaded"
-        @play="playing = true"
-        @pause="playing = false"
-        @error="mediaFailed = true"
-      ></video>
+      <!-- 旧视频（无 cover）：静态占位 + 播放图标，绝不请求 stream / 不渲染 <video> -->
+      <div v-else-if="isReady && isVideo" class="media-card__video-placeholder" aria-hidden="true">
+        <span class="media-card__video-icon">
+          <el-icon><VideoPlay /></el-icon>
+        </span>
+        <span class="media-card__video-text">点击预览视频</span>
+      </div>
 
       <!-- 覆盖整块封面的预览点击层（独立 button，避免嵌套交互元素） -->
       <button
@@ -288,20 +240,15 @@ function handleVisibilityCommand(command: string | number | object): void {
         {{ typeLabel }}
       </span>
 
-      <!-- 视频播放标识（非 READY 不显示，避免暗示可播放） -->
-      <span
-        v-if="isVideo && isReady && !mediaFailed"
-        class="play-badge"
-        :class="{ 'is-playing': playing }"
-        aria-hidden="true"
-      >
+      <!-- 视频播放标识（仅 READY + 有封面时显示；无封面静态占位自带图标） -->
+      <span v-if="showPlayBadge" class="play-badge" aria-hidden="true">
         <el-icon><VideoPlay /></el-icon>
       </span>
 
-      <!-- 加载失败兜底 -->
+      <!-- 封面 / 旧图片加载失败兜底（视频无封面不会触发；不请求 stream） -->
       <div v-if="mediaFailed" class="media-fallback">
         <el-icon class="media-fallback__icon"><Refresh /></el-icon>
-        <p>{{ isVideo ? '视频预览暂时没有加载出来' : '照片预览暂时没有加载出来' }}</p>
+        <p>{{ failedLabel }}</p>
         <button type="button" class="media-fallback__btn" :disabled="busy" @click="retryLoad">
           重新加载
         </button>
@@ -418,6 +365,49 @@ function handleVisibilityCommand(command: string | number | object): void {
 
 .media-card:hover .media-card__visual {
   transform: scale(1.04);
+}
+
+/* 第 4b 期：无封面旧视频的静态占位（不请求 stream / 不渲染 <video>） */
+.media-card__video-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background:
+    radial-gradient(240px 180px at 50% 36%, rgba(255, 252, 247, 0.58), transparent 74%),
+    linear-gradient(145deg, #e5d4bf 0%, #d3bca0 100%);
+}
+
+.media-card__video-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  padding-left: 2px;
+  border-radius: 50%;
+  background: rgba(255, 252, 247, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 14px 28px -16px rgba(40, 26, 14, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  color: var(--ink);
+  font-size: 25px;
+}
+
+.media-card__video-icon .el-icon {
+  font-size: 25px;
+}
+
+.media-card__video-text {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #6b5137;
 }
 
 .media-card__stage::after {
@@ -670,11 +660,6 @@ function handleVisibilityCommand(command: string | number | object): void {
   margin-left: 2px;
 }
 
-.play-badge.is-playing {
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.82);
-}
-
 .media-fallback {
   position: absolute;
   inset: 0;
@@ -823,6 +808,16 @@ function handleVisibilityCommand(command: string | number | object): void {
 
   .play-badge .el-icon {
     font-size: 19px;
+  }
+
+  .media-card__video-icon {
+    width: 46px;
+    height: 46px;
+    font-size: 20px;
+  }
+
+  .media-card__video-icon .el-icon {
+    font-size: 20px;
   }
 
   .media-card__body {

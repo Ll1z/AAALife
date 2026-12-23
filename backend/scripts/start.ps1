@@ -59,8 +59,6 @@ Set-Content -Path $pidFile -Value $process.Id -Encoding ASCII
 Write-Host "后端启动中：PID=$($process.Id)，日志 $logDir\aaalife-backend.log"
 
 $appLog = Join-Path $logDir 'aaalife-backend.log'
-$logStart = 0
-if (Test-Path $appLog) { $logStart = (Get-Item $appLog).Length }
 for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 500
     if ($process.HasExited) {
@@ -80,7 +78,9 @@ for ($i = 0; $i -lt 60; $i++) {
         if (Test-Path $appLog) {
             $fs = [System.IO.File]::Open($appLog, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
             try {
-                [void]$fs.Seek($logStart, [System.IO.SeekOrigin]::Begin)
+                # 只读日志尾部：日志可能在新的一天首次启动时轮转，旧的“文件长度偏移”会失效（读不到新增内容）
+                $tailStart = [Math]::Max(0, $fs.Length - 131072)
+                [void]$fs.Seek($tailStart, [System.IO.SeekOrigin]::Begin)
                 $reader = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
                 $appended = $reader.ReadToEnd()
                 $reader.Dispose()
@@ -88,8 +88,8 @@ for ($i = 0; $i -lt 60; $i++) {
                 $fs.Dispose()
             }
         }
-        # StartupReporter 的日志文案已随品牌统一为“半亩 后端启动完成”（兼容旧的 AAALife 文案）
-        if ($appended -match '(AAALife|半亩) 后端启动完成' -or -not (Test-Path $appLog)) {
+        # 用本次启动的 PID 匹配“启动完成”，避免误命中旧启动日志；文案已随品牌统一为“半亩 后端启动完成”
+        if ($appended -match ("(^|\s)" + [regex]::Escape([string]$process.Id) + " --- .*后端启动完成") -or -not (Test-Path $appLog)) {
             Start-Sleep -Milliseconds 200
             Write-Host "后端已就绪: http://127.0.0.1:$healthPort  PID=$($process.Id)"
             exit 0

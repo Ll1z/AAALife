@@ -292,7 +292,7 @@ def suite(ctx):
         "上传规则：图片扩展名白名单一致",
         str(rules),
     )
-    check(rules["videoExtensions"] == ["mp4", "webm"], "上传规则：视频扩展名白名单一致")
+    check(rules["videoExtensions"] == ["mp4", "webm", "mov"], "上传规则：视频扩展名白名单一致（4b 起含 mov）")
     img_limit = int(env("IMAGE_MAX_BYTES", "20971520"))
     check(rules["imageMaxBytes"] == img_limit, "上传规则：图片上限与配置一致", str(rules["imageMaxBytes"]))
     check(rules["videoMaxBytes"] == int(env("VIDEO_MAX_BYTES", "1073741824")), "上传规则：视频上限与配置一致")

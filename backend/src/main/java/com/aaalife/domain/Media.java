@@ -54,6 +54,26 @@ public class Media {
 
     private LocalDateTime processStartedAt;
 
+    /** 第 4b 期：默认播放流（可等于 storageKey 表示复用 main）；旧行 null。 */
+    private String playbackKey;
+
+    private Long playbackSize;
+
+    private Integer playbackWidth;
+
+    private Integer playbackHeight;
+
+    /** 第 4b 期：封面 JPG（独立文件）；旧行 null。 */
+    private String coverKey;
+
+    private Long coverSize;
+
+    private String coverMime;
+
+    private Integer coverWidth;
+
+    private Integer coverHeight;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

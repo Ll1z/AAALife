@@ -109,6 +109,33 @@ public class MediaStreamWriter {
 
     // ------------------------------------------------------------------ avatar
 
+    // ------------------------------------------------------------------ cover（第 4b 期）
+
+    /**
+     * 封面输出（独立 JPEG；不支持 Range，忽略 Range 头返回完整 200）：
+     * Content-Type=cover_mime（统一 image/jpeg）、Content-Length、X-Content-Type-Options: nosniff、
+     * Cache-Control 由调用方指定（普通端 "private, no-cache"；管理员 "no-store"）。
+     */
+    public void writeCover(HttpServletResponse response, MediaService.CoverContent cover, String cacheControl) {
+        FileChannel channel = openChannel(cover.path(), cover.media().getId());
+        try (channel) {
+            response.setStatus(HttpServletResponse.SC_OK);
+            response.setContentType(cover.mimeType());
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "inline");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader(HttpHeaders.CACHE_CONTROL, cacheControl);
+            response.setContentLengthLong(cover.size());
+            OutputStream out = response.getOutputStream();
+            copy(channel, out, 0, cover.size());
+            out.flush();
+        } catch (IOException ex) {
+            // 客户端断开/磁盘错误：响应可能已提交，只记录日志
+            log.warn("cover 输出中断 mediaId={}: {}", cover.media().getId(), ex.toString());
+        }
+    }
+
+    // ------------------------------------------------------------------ avatar
+
     public void writeAvatar(HttpServletResponse response, UserService.AvatarFile avatar) {
         FileChannel channel;
         try {
