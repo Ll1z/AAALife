@@ -1,4 +1,4 @@
-# 半亩 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台 + 第 4 期媒体处理状态 / 服务器资源 + 第 4b 期流畅播放 / 封面）
+# 半亩 — 前端（第 1 期 + 第 2 期好友体系 + 第 3 期管理员后台 + 第 4 期媒体处理状态 / 服务器资源 + 第 4b 期流畅播放 / 封面 + 第 4c 期应用内后台上传）
 
 > **开源仓库说明**：本仓库不包含 `.npmrc` 的本机缓存配置（原 `cache=F:/AAALife-dev/npm-cache` 已随 `.npmrc` 一起 gitignore）；克隆后 `npm install` 使用默认缓存即可，本机可用 `npm_config_cache` 环境变量覆盖。下文出现的 F 盘路径均为本机实测环境示例。
 
@@ -13,6 +13,8 @@
 第 4 期新增**媒体异步处理状态**与**服务器资源监控**：上传成功后素材进入 `PENDING → PROCESSING → READY / FAILED`；本人主页卡片、上传弹窗与预览按状态展示并静默轮询，非 READY 禁止预览 / 播放 / 下载（40930 / 40931 友好提示）；管理员素材页展示处理状态 chip、失败原因与轮询，非 READY 禁用预览 / 下载；管理台新增 `/admin/system`（服务器数量、基础信息、内存、磁盘、流量估算、阈值、告警）与全局告警条，导航新增「服务器」；上传大小仍由 `/api/meta/upload-rules` 驱动（视频 1 GiB 兜底，上传请求 `timeout: 0`）。
 
 第 4b 期新增**流畅播放 / 封面**：新视频默认提供 720p 流畅播放版（`streamUrl`）与 1080p 高清主文件（`downloadUrl`），`MediaVO`/`AdminMediaVO` 追加 `playbackSize`、`coverUrl`；**卡片彻底移除 `<video>`、首帧 seek 与悬停自动播放**，改用 `coverUrl` 封面（视频 / 图片）或静态占位，列表阶段绝不请求 `stream`；点击打开预览弹窗后才加载视频流。支持 `.mov`（含 H.264 / HEVC）上传（以 `/api/meta/upload-rules` 动态返回为准，默认兜底含 `mov` / `video/quicktime`）。
+
+第 4c 期新增**应用内后台上传**：上传会话 / 队列 / items / 进度 / 并发执行循环提升到模块级单例 `useUploadManager`（`composables/useUploadManager.ts`）；`UploadDialog` 变为纯 UI 视图，新增全局 `UploadDock`（`App.vue` 普通用户前台挂载，`/admin/**` 不显示）。**开始上传后，X / Esc / 关闭 / 「后台运行」只是最小化弹窗，上传在 SPA 内继续**；Dock 显示「正在后台上传 N / M · XX%」/「上传成功，正在处理 N 件（稍后可见）」/「上传完成 · N 件」/失败数 + 重试，可收起为小 pill、切路由保持、点击「查看」或再点「上传作品」重开当前会话（不重置）；上传中仅 `beforeunload` 提示（刷新 / 关闭标签页会中断，不做断点续传 / Service Worker）。
 
 ---
 
@@ -68,7 +70,7 @@ frontend/
    ├─ router/
    │  ├─ index.ts            # history 路由；/friends requiresAuth；/admin/** 独立 requiresAdmin 守卫；标题/robots/滚动策略
    │  └─ redirect.ts         # 用户安全 redirect + 管理员安全 redirect（仅 /admin 开头且排除 /admin/login）
-   ├─ composables/           # 验证码 60s 倒计时、退出登录、修改密码弹窗单例；第 4 期 useAdminSystem.ts（共享系统数据 + 引用计数 30s 轮询）
+   ├─ composables/           # 验证码 60s 倒计时、退出登录、修改密码弹窗单例；第 4 期 useAdminSystem.ts（共享系统数据 + 引用计数 30s 轮询）；第 4c 期 useUploadManager.ts（后台上传会话/队列/进度/执行/beforeunload 单例）
    ├─ utils/                 # 时间/大小/校验/可见范围/剪贴板/下载等 + friends.ts + admin.ts（标签/样式/查询解析）+ adminSystem.ts（第 4 期监控格式化）+ robots.ts
    ├─ styles/                # tokens、base、element、auth、dialogs，以及 admin.css（第 3 期深墨/暖金管理台样式）
    ├─ layouts/
@@ -99,7 +101,8 @@ frontend/
       ├─ MediaCard.vue       # 素材卡片：第 4b 期封面（视频/图片 coverUrl，旧图 streamUrl；旧视频静态占位，绝不加载 <video>）、三档快捷改权限、编辑/删除/下载
       ├─ VisibilityPicker.vue / VisibilityIcon.vue  # 三档可见范围选择器（PA 键盘方向键、radio 语义）
       ├─ PreviewDialog.vue   # 图片/视频预览：左右分栏、← → 切换、信息、下载、关闭销毁
-      ├─ UploadDialog.vue    # 批量上传：规则、预校验、逐条可见范围、并发 2、进度、失败重试
+      ├─ UploadDialog.vue    # 第 4c 期：批量上传的 UI 视图（状态/执行在 useUploadManager）；X/Esc/关闭/后台运行=最小化，上传继续
+   ├─ UploadDock.vue      # 第 4c 期：全局「后台上传」Dock（上传中/处理中/完成/失败、收起 pill、查看/重试/完成）；App.vue 全局挂载
       ├─ EditProfileDialog.vue / EditMediaDialog.vue / ChangePasswordDialog.vue
       ├─ PaginationBar.vue   # 自定义分页（桌面页码 / 手机「第 x / y 页」）
       ├─ EmptyState.vue      # 空/筛选无结果/网络错误/404/私密 的原创插画空态
@@ -216,9 +219,24 @@ frontend/
 - 选择/拖拽多文件：空文件、缺失/不支持扩展名、超过大小上限均生成带错误信息的条目并阻止开始上传；单次最多 `maxBatchCount`（20），**超出整批不接受**并提示；重复文件跳过。
 - 逐条：文件缩略图/类型/大小/错误、可编辑标题（默认原文件名去扩展名，截断 100）与描述、**必选三档可见范围**（初始均未选；未全部选择时主按钮禁用并提示具体数量）。
 - 上传：每文件一次 `POST /api/media`（multipart：`file`、`visibility`、`title`、`description`；标题留空时按契约不传/由后端取原文件名），worker 池并发上限 2；每项进度条 / 百分比、成功 / 失败状态、失败原因；整体进度（正在上传 x / n · %）。
-- 一轮全部结束后（即使有失败）刷新父级列表（`NEWEST` 且不在第 1 页时回到第 1 页）；失败项保留并可单项重试或「重试失败项」；服务端 415 等错误原样展示。全部成功后主按钮变「完成」。
-- 上传中禁止关闭（X / ESC / 遮罩），不提供中途取消请求；有失败项时关闭会二次确认；关闭/销毁时回收 objectURL。
-- 上传后条目、列表与后端状态一致（E2E 验证 multipart 字段、并发峰值 2、失败重试、fake.jpg 415、20 个上限、空文件/超限预校验）。
+- 一轮全部结束后（即使有失败）：manager `completedSeq +1` → 当前已挂载的本人主页静默刷新列表（`NEWEST` 且不在第 1 页时回到第 1 页）；离开主页后返回由 onMounted 加载拿到新素材。失败项保留并可单项重试或「重试失败项」；服务端 415 等错误原样展示。全部成功后主按钮变「完成」。
+- **第 4c 期起：开始上传后不再禁止关闭** —— X / Esc / 「关闭 / 后台运行」只是最小化隐藏弹窗，上传继续；上传中关闭不弹确认、不中断 HTTP；只有「不在上传且有失败项」时沿用失败丢弃确认。`完成`（全部成功/处理中）→ 清理会话并收起 Dock；仅待上传（未开始）关闭 → 丢弃并 revoke objectURL。
+- 上传后条目、列表与后端状态一致（E2E 验证 multipart 字段、并发峰值 2、失败重试、fake.jpg 415、20 个上限、空文件/超限预校验；4c 后旧 phase1 89 项仍全过）。
+
+### 应用内后台上传（第 4c 期）
+
+- **架构**：`composables/useUploadManager.ts` 为模块级单例（不依赖组件存活）：`visible / rules / items / uploading / runTargetIds / completedSeq` + 派生（`overallPercent / runDone / uploadState / dockVisible / primaryLabel / …`）+ 动作（`openDialog / minimize / requestClose / closeDock / finishSession / retrySingle / retryFailed / handlePrimary / addFiles / clearAll / …`）。`UploadDialog` 只负责模板 UI（拖拽/文件选择/弹窗本地状态）；`UploadDock` 读同一状态；`App.vue` 在 `ready` 的普通用户 app-shell 内全局挂载 `<UploadDock />` 与 `<UploadDialog />`（`append-to-body`），`/admin/**` 分支不渲染（但 manager 存活，进行中的上传不中断；返回用户区 Dock 恢复显示）。`ProfileView` 不再持有上传会话：`openUpload()` → `uploadManager.openDialog()`，watch `completedSeq` 自动刷新，移除局部 `<UploadDialog>`；离开/返回主页由 onMounted 正常加载。
+- **开始上传后**：弹窗保持打开显示进度（主按钮「正在上传…」禁用）；新增 `.upload-minimize-btn`「后台运行」（`title` 说明上传会在后台继续，可关闭窗口继续浏览）。X / Esc / 底栏「关闭」/「后台运行」全部 → `minimize()`（隐藏弹窗，不重置 items、不 revoke 预览 URL、不中断 HTTP、不弹确认）；`:close-on-press-escape="true"`。弹窗头部 / footer 文案改为「上传后可在后台继续，关闭窗口不影响上传（请勿刷新 / 关闭标签页）」。
+- **重开当前会话**：Dock「查看」/ 再点「上传作品」→ `openDialog()`：只要会话还有 items（上传中 / 完成 / 处理中 / 失败）就继续显示当前会话（不重置、不重新加载规则）；会话被清理后才新开并 `GET /api/meta/upload-rules`。`requestClose()` 规则：上传中→最小化；不在上传且有失败项→失败丢弃确认（取消留在弹窗）；仅成功/处理中→最小化（Dock 保留完成态，点「完成」/关闭 Dock 才清理）；仅待上传→丢弃会话（revoke）。
+- **全局 Dock（`.upload-dock`）**：普通用户前台固定右下（≤760px 底部安全区、左右 10px 全宽），`z-index: 1500`（低于 Element Plus 弹窗/消息），容器 `pointer-events: none`、仅面板可交互，不阻塞点击/滚动；出现时给 `.site-main` 预留底部空间（`body:has(.upload-dock)`），390px 无横向溢出。
+  - 上传中：`.upload-dock[data-upload-state="uploading"][data-uploading="true"]`，`.upload-dock__title` 文案 `正在后台上传 N / M · XX%`（N=`runDone`，M=`runTargetIds.length`），`[role="progressbar"]` + `aria-valuenow`，`.upload-dock__open`「查看」、`.upload-dock__collapse`「收起」；**不提供取消**。
+  - 上传成功但服务端仍在压缩 / 转码：`data-upload-state="processing"`，文案 `上传成功，正在处理 N 件（稍后可见）`；可「查看」/「完成」。
+  - 全部完成：`data-upload-state="done"`，`上传完成 · N 件`；有失败：`data-upload-state="failed"`、`上传完成 · N 件，M 件上传失败`（全失败为 `M 件上传失败`），显示 `.upload-dock__retry`「重试」与 `.upload-dock__close`（失败时文案「关闭」、点击弹失败丢弃确认；成功/处理中为「完成」→ 清理会话）。失败不静默丢；Dock 关闭/完成 → `cleanupSessionData()`（revoke 预览 URL、清空 items/rules、回新会话）。
+  - 收起：`.upload-dock__collapse` → 小 pill `.upload-dock__toggle`（仍显示 `上传中 XX%` / `处理中 N 件` / `上传完成 · N 件` / `上传失败 M 件`，上传中有底部细进度条）；点 pill 展开；新一轮上传或出现失败时自动展开。
+  - 自动刷新：每轮结束且成功 ≥1 件 → `completedSeq +1` → 当前本人主页 `loadMedia({ silent: true })`（保留筛选 / 页码；`NEWEST` 非第 1 页回第 1 页）；停留主页也无需刷新即可见新素材；全局 Toast（`上传完成 · N 件` / `上传成功，正在压缩 / 转码，稍后可见` / 失败提示）。
+- **beforeunload**：仅 `uploading` 时由 manager 注册 `window.beforeunload`（`event.preventDefault(); event.returnValue = ''`），一轮结束 / 清理即移除；未上传或完成后不拦截。刷新 / 关闭标签页会中断 HTTP 上传（浏览器提示文案不可自定义）——不做分片 / 断点续传 / Service Worker Background Fetch。
+- **失败 / 重试**：上传中不提供硬取消；失败项保留可 `.upload-dock__retry`（重试全部失败项）或打开弹窗逐项 `.retry-link`；失败时关闭 Dock / 弹窗会沿用 `ElMessageBox` 失败丢弃确认（`还有 N 个文件没有上传成功…`，取消=「继续重试」保留）。登录失效 401 仍按现有文案显示为失败项，不崩、不发邮件。
+- **新增选择器**：`.upload-dock[data-upload-state="uploading|processing|done|failed"][data-uploading]`、`.upload-dock__title`、`.upload-dock__progress` / `[role="progressbar"]`、`.upload-dock__collapse`、`.upload-dock__toggle`（折叠 pill）、`.upload-dock__open`（查看）、`.upload-dock__retry`（重试）、`.upload-dock__close`（完成 / 关闭）、`.upload-dock__btn`；弹窗 `.upload-minimize-btn`（上传中「后台运行」）、`.upload-dialog` / `.upload-item` / `.upload-footer__primary` / `.overall-progress` 等旧选择器保留；`article.media-card` 等不变。
 
 ### 预览弹窗
 
@@ -311,6 +329,11 @@ frontend/
   - **总览「最近上传」漏网点补改 mock（`F:\AAALife-dev\tmp\fe-e2e\p4c-overview-mock.mjs`）：45 项断言通过**。`/admin` 总览 7 条 mock 最近上传：新图 501 / 新视频 503 只请求 `/api/admin/media/{id}/cover`、0 次 `/stream`；旧图 502 无 cover 回退 admin `/stream`（1 次，原行为）；旧视频 504 / PENDING 图 505 / FAILED 视频 507 图标 fallback、0 次 cover / stream；新图 506 的 cover 404 后 `failedThumbs` → `data-thumb="failed"` 图标 fallback、**不回退 stream**、cover 仅请求 1 次；总览阶段全部 `/stream` 请求只有旧图 502；点击新视频 503 预览后才请求 1 次 `/stream`（poster=cover、播放说明、关闭后不重复）；390px 无溢出。截图 `shots-phase4b/p4c-01-admin-overview-thumbs.png`；日志 `F:\AAALife-dev\frontend-phase4b-overview-mock.log`。
   - 旧 E2E（4b legacy 后端；`PYTHONIOENCODING=utf-8`；脚本未改）：`e2e_browser_phase1.py` **89/89**、`e2e_friends_phase2.py` **45/45**、`e2e_admin_phase3.py` **59/59**；删除视频卡 `<video>` / hover 后旧断言无依赖（旧 E2E 只断言预览弹窗里的 `video.preview__video` 与 `video.apv__video`，均保留）。总览缩略图补改后 `e2e_admin_phase3.py` 再次 **59/59**（legacy，旧 `.recent-row` / `.recent-row__thumb img` 选择器保留）。本次一次通过，未触发 `serverTime` 秒边界 flake。
   - **未验证**：真实 H.264/HEVC `.mov` 上传与转码、720p playback 码率、cover 真实图片质量、复用主文件等后端产物（本地仅 legacy；mock 用 webm + 1px PNG 替代）；生产 Firefox 播放真实 H.264 流；真机 `.mov` 选择与上传；`coverUrl` 端点的真实 40402/40930/40931/40404 权限路径（沿用既有前端 40930/40931 处理）；真实图片封面失败重试；iOS 选择器体验（契约明确暂不做）。
+- **第 4c 期前端验证（2026-12-23，本机；mock + 4b legacy 8080；完整记录 `F:\AAALife-dev\frontend-phase4c-report.md`）**：
+  - `npm run type-check` exit 0；`npm run build` exit 0（9.65s；`ProfileView` 83.68→59.83 kB、入口 `index` 39.46→78.78 kB（上传 manager / 弹窗 / Dock 提升到全局入口）、`AdminOverviewView` 16.38 kB、`AdminMediaView` 16.57 kB 等；日志 `F:\AAALife-dev\frontend-phase4c-build.log`）。
+  - **后台上传 mock（`F:\AAALife-dev\tmp\fe-e2e\p4c-bg-mock.mjs`）：74 项断言通过**（日志 `F:\AAALife-dev\frontend-phase4c-bg-mock.log`；截图 `F:\AAALife-dev\prod-shots-phase4c\p4c-01..11*.png`）。Session A（4 文件，route gate 挂起）：开始上传 → `beforeunload` 拦截 → 「后台运行」最小化（无确认、无可见 overlay、body 滚动锁解除、页面可点可滚）→ Dock `正在后台上传 0 / 4 · 0%` + progressbar → Dock 查看 / Esc / 再点「上传作品」/ X 均重开当前会话不重置（4 条仍在）→ 进入 `/admin/login` Dock 不显示但上传不断（beforeunload 仍挂起）→ 返回用户区恢复 → `/friends` Dock 保持 + 收起 pill/展开 → 释放请求 → `done`「上传完成 · 4 件」+ Toast + beforeunload 解除 → 回主页列表 4 件（onMounted）→ Dock 查看/完成清理。Session B（`bg-e.jpg` 成功 + `retry.jpg` 首次 500）：390px Dock / pill 不溢出；失败 `上传完成 · 1 件，1 件上传失败` + 重试；停留主页自动刷新 4→5；失败 Dock 关闭弹确认（取消保留）；Dock 重试 → uploading → done「上传完成 · 2 件」→ 5→6 自动刷新；完成清理 → 新会话 dropzone；仅待上传关闭丢弃且不出现 Dock。Session C（PENDING）：弹窗 `.upload-item__processing`；仅成功/处理中关闭=最小化；Dock `processing` 文案「上传成功，正在处理 1 件（稍后可见）」、无进度条/无重试、有「完成」；6→7 自动刷新；完成清理。未上传 / 完成后 `beforeunload` 不拦截。
+  - 回归：4b Chromium mock **92/92**、Firefox mock **43/43**、总览 mock **45/45**（4c 后重跑）；旧 E2E（4b legacy 8080，脚本未改）：`e2e_browser_phase1.py` **89/89**（含完整上传 / 完成流程）、`e2e_friends_phase2.py` **45/45**、`e2e_admin_phase3.py` **59/59**，一次通过。
+  - **未验证**：真实慢网 / 大文件 / 视频上传、断网与弱网；浏览器原生 beforeunload 弹窗本身（仅验证事件被 `preventDefault` 且完成/清理后解除；提示文案由浏览器决定）；真实刷新/关标签页中断上传；已登录 admin 页面的 Dock 隐藏（只验证了 `/admin/login` 路径与 App 分支）；多标签页 / 多会话并发（单会话设计、`runUpload` 单飞）；真实后端 PENDING→READY 轮询与 Dock processing 的衔接（mock 中 PENDING 后列表未变 READY）；Safari / iOS；硬取消 / 暂停 / 断点续传 / Service Worker（明确不做）。
 - 说明：E2E 在本机真实后端 + 真实浏览器完成，但依赖本机账号/状态文件，未纳入 `frontend/` 交付物；`frontend/src` 中不写死任何测试账号/密码。
 
 ---
@@ -320,7 +343,7 @@ frontend/
 1. **生产部署 SPA fallback**：history 路由需要由后端或反向代理把非 `/api`、非静态资源路径回退到 `index.html`；否则直接刷新 `/u/xxx`、`/reset-password` 会 404（开发环境 Vite 已处理）。
 2. **媒体流过期**：`<img>/<video>/<a download>` 是浏览器原生请求，无法由 Axios 拦截 401。应用启动与每次 API 调用会自动 refresh；若页面长时间停留（access 30 分钟过期）且期间没有任何 API 调用，之后才懒加载的图片/视频可能失败，此时可点击卡片/预览内的「重新加载」或刷新页面（刷新会先 refresh 再加载）。下载同理，若权限被撤销/素材被删会得到服务端错误响应。
 3. **跨标签页 refresh 轮换**：单标签内已做单飞（并发 401 只 refresh 一次）；但多标签页同时 refresh 时，服务端 Refresh Token 轮换可能让后到者 40103 而降级游客（未做 BroadcastChannel 跨页协调，属服务端轮换语义，第 1 期未要求）。
-4. **上传中途关闭/取消**：上传中禁止关闭窗口，但不支持主动取消/中断正在发送的请求；若浏览器后退等强制卸载，已成功入库的条目仍会存在（列表下次加载可见）。
+4. **上传中途关闭/取消（第 4c 期更新）**：关闭 / Esc / 后台运行 = 最小化弹窗，上传继续；不提供主动取消 / 暂停 / 限速；刷新或关闭标签页会中断浏览器 HTTP 上传（仅上传中 `beforeunload` 提示，文案由浏览器决定）；仅 SPA 内后台，不做分片 / 断点续传 / Service Worker Background Fetch / 浏览器后台通知；已成功入库的条目仍会存在（列表下次加载可见）。
 5. **下载错误反馈**：下载走原生 `<a download>`（契约要求），无法在 JS 中读取响应错误体；权限变更/删除后下载失败可能表现为浏览器错误页/下载失败，需要刷新列表。
 6. **包体积**：Element Plus 全量引入 + 图标按需引入；`element` chunk gzip 约 302 kB。第 1 期优先稳定与功能完整，后续可改为 `unplugin-vue-components` 按需引入减小体积。
 7. 浏览器兼容目标为现代浏览器（`es2020`；Chrome/Edge/Safari/Firefox 近两年版本），未支持 IE。
@@ -329,3 +352,4 @@ frontend/
 10. **第 3 期管理后台范围与限制**：只读，不提供用户/素材/好友关系的修改、删除、上传、管理员注册/改密/找回密码；管理员账号仅由后端 `ADMIN_*` 环境变量初始化（单一管理员）；admin 登录限流（默认同一用户名+IP 15 分钟内 5 次失败锁定 15 分钟）由后端内存实现，前端仅展示 `retryAfterSeconds` 倒计时；管理员退出会撤销该管理员全部 refresh token 并递增 `token_version`（使其他 admin 浏览器会话失效），属单管理员设计既定语义；管理台图片/视频流同用户前台一样依赖 HttpOnly Cookie，原生媒体请求 401 无法由 Axios 拦截，预览内提供「重新加载」。管理台 `/admin/**` 的 SPA history 同样需要部署 fallback；管理台页面 noindex 不等于访问控制，权限始终由后端 `@AdminApi` 强制。E2E 为 Chromium；未做真实屏幕阅读器与跨浏览器矩阵。
 11. **第 4 期媒体处理状态 / 服务器资源范围与限制**：处理状态、压缩 / 转码质量与失败原因均由后端 worker 决定，前端只按 `processStatus` / `processError` 展示并轮询（`PENDING/PROCESSING` 2.5s，`/admin/system` 30s）；`40930/40931` 在预览中通过 `GET /api/media/{id}` / `GET /api/admin/media/{id}` 详情探测（原生 `<img>/<video>` 拿不到业务码）；admin READY 卡新增「已完成」chip（契约 D 要求，旧 READY E2E 已通过）；`/admin/system` 自动刷新仅在管理台内且页面可见时运行，离开即停；流量为本地网卡计数估算，`available=false` 时页面明确降级为「流量统计暂不可用」；真实处理链路、1 GiB 上传、生产流量计量与告警邮件待 lead 在生产验证（本地只跑 legacy 回归 + mock 状态路径）；`/admin/system` 依赖 Nginx 对 `/admin/**` 的 SPA fallback（与旧管理台路由一致）；未做真实屏幕阅读器 / 跨浏览器矩阵 / 多标签页可见性联调。
 12. **第 4b 期流畅播放 / 封面范围与限制**：封面、720p 播放版、高清主文件、`playbackSize` / `coverUrl` 均由后端处理与返回，前端只消费；卡片不再自动加载视频（`<video>` 仅在 PreviewDialog / AdminMediaPreview 打开时创建并请求 `streamUrl`），列表只请求 `coverUrl`；旧图片无 cover 仍回退 `streamUrl` 作缩略图（旧行为），旧视频无 cover 静态占位且不请求流；`playbackSize != null` 仅表示后端提供了默认播放流大小（复用主文件时 = `fileSize`），前端据此显示「默认流畅播放；下载为高清主文件」，不解析视频码率/分辨率；`coverUrl` 加载失败显示「封面暂时没有加载出来 / 缩略图加载失败」并支持重试（admin 旧视频占位可打开预览重试）；`cover` 端点权限（40402 / 40930 / 40931 / 40404）未在前端单独映射为专用文案（沿用 40930 / 40931 详情探测；cover 404 走通用加载失败兜底）；真实 H.264 / HEVC / `.mov` 上传转码、720p 码率、封面质量、生产 Firefox 播放真实 H.264 流待 lead 生产验证（本地 mock 使用 webm + 1px PNG，Firefox 43 项仅验证 mock 流真实播放）；Node `playwright-core` Firefox 与本机 Firefox revision 不匹配，Firefox 验证改用 Python Playwright 1.56；未做 iOS 选择器特化（契约明确暂不做）。
+13. **第 4c 期应用内后台上传范围与限制**：仅 SPA 内后台（不刷新 / 不关标签页有效；刷新 / 关标签页会中断 HTTP 上传，仅上传中 `beforeunload` 提示、原生文案无法自定义）；不做分片 / 断点续传 / Service Worker Background Fetch / 后台通知；关闭弹窗不取消已发出的 HTTP 请求，硬取消 / 暂停 / 限速后续可做；上传仍占上行带宽（2Mbps 下行浏览可与上传并行，但极端弱网下可能互相影响）；管理后台不显示上传 Dock（`App.vue` admin 分支不渲染；进行中的上传不会因进入 admin 而中断）；同一时刻仅一个上传会话（`runUpload` 单飞；批量并发 2 不变）；Dock 自动展开于新一轮上传 / 出现失败，用户可随时收起为 pill；`beforeunload` 完成后 / 会话清理后移除；未做 `visibilitychange` 自动暂停、多标签同步、Safari/iOS 真机专项。

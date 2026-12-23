@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import {
   CircleCheck,
   CircleClose,
@@ -12,419 +12,76 @@ import {
   VideoPlay,
   WarningFilled,
 } from '@element-plus/icons-vue'
-import type { MediaProcessStatus, MediaType, UploadRules, Visibility } from '@/types/api'
-import { getUploadRules, uploadMedia } from '@/api/media'
-import { toApiError } from '@/api/http'
-import { defaultMediaTitle, formatFileSize, getExtension } from '@/utils/format'
+import { formatFileSize } from '@/utils/format'
+import { MEDIA_TYPE_LABEL } from '@/utils/media'
 import {
-  MEDIA_TYPE_LABEL,
-  mediaProcessErrorMessage,
-  mediaTypeFromExtension,
-  normalizeProcessStatus,
-} from '@/utils/media'
+  PLAYBACK_HINT,
+  UPLOAD_CONCURRENCY,
+  uploadManager,
+} from '@/composables/useUploadManager'
 import EmptyState from './EmptyState.vue'
 import VisibilityPicker from './VisibilityPicker.vue'
 
-type UploadStatus = 'pending' | 'uploading' | 'success' | 'failed'
+/**
+ * 第 4c 期 · UploadDialog 变为上传会话的纯 UI 视图。
+ *
+ * 会话 / 队列 / items / 进度 / 执行循环全部在模块级 `uploadManager`（App.vue 全局挂载）：
+ *  - 开始上传后：X / Esc / 关闭 / 「后台运行」只是隐藏弹窗（最小化），上传继续；
+ *  - 再次从 Dock「查看」或点「上传作品」打开的是当前会话，不重置（已清理后才开新会话）；
+ *  - 只有“不在上传且有失败项”时沿用失败丢弃确认；上传中关闭不弹确认；
+ *  - 关闭弹窗不会 revoke 预览 objectURL；点「完成」/ 清空 / 丢弃 / 关闭 Dock 时才清理。
+ */
+const {
+  visible,
+  rules,
+  rulesLoading,
+  rulesError,
+  items,
+  uploading,
+  runTargetIds,
+  maxCount,
+  remainingSlots,
+  extSummary,
+  limitSummary,
+  accept,
+  pendingItems,
+  failedItems,
+  successItems,
+  canAddFiles,
+  primaryDisabled,
+  primaryLabel,
+  startHint,
+  hasBlockingHint,
+  overallPercent,
+  runDone,
+  loadRules,
+  addFiles,
+  openDialog,
+  requestClose,
+  clearAll,
+  itemLocked,
+  canRemove,
+  setItemVisibility,
+  removeItem,
+  statusLabel,
+  isItemProcessing,
+  successNotice,
+  handlePrimary,
+  retrySingle,
+} = uploadManager
 
-interface UploadItem {
-  uid: string
-  file: File
-  name: string
-  size: number
-  mediaType: MediaType | null
-  /** 仅图片生成本地 objectURL 作为缩略图；关闭/移除时必须 revoke */
-  previewUrl: string | null
-  title: string
-  description: string
-  visibility: Visibility | ''
-  /** 前端预校验错误（空文件 / 扩展名 / 大小）；非空时不允许上传 */
-  validationError: string
-  status: UploadStatus
-  progress: number
-  errorMessage: string
-  /** 第 4 期：上传成功后服务端返回的处理状态；旧后端 / legacy 缺省按 READY */
-  processStatus: MediaProcessStatus | null
-}
+/* ------------------------------ 仅弹窗本地 UI 状态 ------------------------------ */
 
-const props = defineProps<{ modelValue: boolean }>()
-
-const emit = defineEmits<{
-  (event: 'update:modelValue', value: boolean): void
-  /** 一轮上传结束且至少成功一个：通知父级刷新素材列表 */
-  (event: 'uploaded'): void
-}>()
-
-const DEFAULT_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp']
-// 第 4b 期：默认视频扩展名 / accept 增加 mov（正常仍以 /api/meta/upload-rules 返回为准）
-const DEFAULT_VIDEO_EXTS = ['mp4', 'webm', 'mov']
-const DEFAULT_ACCEPT =
-  'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime'
-const PLAYBACK_HINT = '视频默认提供 720p 流畅播放版，高清版可下载'
-const FALLBACK_MAX_BATCH = 20
-const UPLOAD_CONCURRENCY = 2
-
-/* ------------------------------ 状态 ------------------------------ */
-
-const rules = ref<UploadRules | null>(null)
-const rulesLoading = ref(false)
-const rulesError = ref('')
-let rulesSeq = 0
-
-const items = ref<UploadItem[]>([])
-const uploading = ref(false)
 const dragActive = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
 let dragDepth = 0
 
-const fileInput = ref<HTMLInputElement | null>(null)
-/** 当前这一轮上传包含的条目 uid（用于统计整体进度） */
-const runTargetIds = ref<string[]>([])
-
-let destroyed = false
-
-const maxCount = computed(() => {
-  const value = rules.value?.maxBatchCount ?? FALLBACK_MAX_BATCH
-  return value > 0 ? value : FALLBACK_MAX_BATCH
+watch(visible, (open) => {
+  if (!open) {
+    dragActive.value = false
+    dragDepth = 0
+  }
 })
-
-const remainingSlots = computed(() => Math.max(0, maxCount.value - items.value.length))
-
-const extSummary = computed(() => {
-  const current = rules.value
-  const all = current
-    ? [...current.imageExtensions, ...current.videoExtensions]
-    : [...DEFAULT_IMAGE_EXTS, ...DEFAULT_VIDEO_EXTS]
-  return Array.from(new Set(all.map((ext) => ext.toUpperCase()))).join(' / ')
-})
-
-const limitSummary = computed(() => {
-  const current = rules.value
-  if (!current) return ''
-  const imagePart = `图片 ≤ ${formatFileSize(current.imageMaxBytes)}`
-  const videoPart =
-    current.videoMaxBytes === -1
-      ? '视频大小不限'
-      : `视频 ≤ ${formatFileSize(current.videoMaxBytes)}`
-  return `${imagePart} · ${videoPart}`
-})
-
-const accept = computed(() => rules.value?.accept || DEFAULT_ACCEPT)
-
-const pendingItems = computed(() => items.value.filter((item) => item.status === 'pending'))
-const failedItems = computed(() => items.value.filter((item) => item.status === 'failed'))
-const successItems = computed(() => items.value.filter((item) => item.status === 'success'))
-/** 第 4 期：上传成功但仍在后台压缩 / 转码（PENDING / PROCESSING）的条目 */
-const processingSuccessItems = computed(() =>
-  items.value.filter(
-    (item) =>
-      item.status === 'success' && item.processStatus !== null && item.processStatus !== 'READY',
-  ),
-)
-const hasProcessingSuccess = computed(() => processingSuccessItems.value.length > 0)
-
-/** 该条目是否已上传成功、仍在后台处理（用于状态标签与提示） */
-function isItemProcessing(item: UploadItem): boolean {
-  return (
-    item.status === 'success' && item.processStatus !== null && item.processStatus !== 'READY'
-  )
-}
-
-/** 上传成功后的处理中提示文案（图片压缩 / 视频转码） */
-function successNotice(item: UploadItem): string {
-  return `上传成功，正在${item.mediaType === 'VIDEO' ? '转码' : '压缩'}，稍后可见`
-}
-
-/** 还需要执行上传的条目（未上传 / 失败待重试） */
-const actionableItems = computed(() =>
-  items.value.filter((item) => item.status === 'pending' || item.status === 'failed'),
-)
-const invalidActionable = computed(() =>
-  actionableItems.value.filter((item) => Boolean(item.validationError)),
-)
-const missingVisibility = computed(() =>
-  actionableItems.value.filter((item) => !item.validationError && !item.visibility),
-)
-
-const canAddFiles = computed(() => !uploading.value && Boolean(rules.value))
-
-const canStart = computed(
-  () =>
-    !uploading.value &&
-    Boolean(rules.value) &&
-    actionableItems.value.length > 0 &&
-    invalidActionable.value.length === 0 &&
-    missingVisibility.value.length === 0,
-)
-
-const primaryDisabled = computed(() => {
-  if (uploading.value || !rules.value) return true
-  if (actionableItems.value.length === 0) return successItems.value.length === 0
-  return !canStart.value
-})
-
-const primaryLabel = computed(() => {
-  if (uploading.value) return '正在上传…'
-  if (actionableItems.value.length === 0) {
-    return successItems.value.length > 0 ? '完成' : '开始上传'
-  }
-  if (failedItems.value.length > 0) {
-    return pendingItems.value.length > 0
-      ? `继续上传（${pendingItems.value.length + failedItems.value.length}）`
-      : `重试失败项（${failedItems.value.length}）`
-  }
-  return `开始上传（${pendingItems.value.length}）`
-})
-
-const startHint = computed(() => {
-  if (!rules.value || uploading.value) return ''
-  if (actionableItems.value.length === 0) {
-    if (successItems.value.length > 0) {
-      return hasProcessingSuccess.value
-        ? '上传成功，正在压缩 / 转码，稍后可见；可点击「完成」关闭窗口'
-        : '全部处理完成，点击「完成」关闭窗口'
-    }
-    if (items.value.length === 0) return '选择文件后，为每一项选择可见范围即可开始上传'
-    return ''
-  }
-  if (invalidActionable.value.length > 0) {
-    return `有 ${invalidActionable.value.length} 个文件未通过校验，请先移除后再上传`
-  }
-  if (missingVisibility.value.length > 0) {
-    return `还有 ${missingVisibility.value.length} 个文件未选择可见范围，逐条选择后才能开始上传`
-  }
-  return '全部就绪，可以开始上传；上传期间请保持窗口打开'
-})
-
-const hasBlockingHint = computed(
-  () => invalidActionable.value.length > 0 || missingVisibility.value.length > 0,
-)
-
-const overallPercent = computed(() => {
-  if (!uploading.value || runTargetIds.value.length === 0) return 0
-  let sum = 0
-  for (const uid of runTargetIds.value) {
-    const item = items.value.find((entry) => entry.uid === uid)
-    if (!item) continue
-    if (item.status === 'success' || item.status === 'failed') sum += 100
-    else sum += item.progress
-  }
-  return Math.round(sum / runTargetIds.value.length)
-})
-
-const runDone = computed(() => {
-  return runTargetIds.value.filter((uid) => {
-    const item = items.value.find((entry) => entry.uid === uid)
-    return item ? item.status === 'success' || item.status === 'failed' : false
-  }).length
-})
-
-/* ------------------------------ 规则加载与重置 ------------------------------ */
-
-function normalizeRules(raw: UploadRules): UploadRules {
-  const imageExtensions = Array.isArray(raw.imageExtensions) && raw.imageExtensions.length
-    ? raw.imageExtensions.map((ext) => String(ext).replace(/^\./, '').toLowerCase())
-    : DEFAULT_IMAGE_EXTS
-  const videoExtensions = Array.isArray(raw.videoExtensions) && raw.videoExtensions.length
-    ? raw.videoExtensions.map((ext) => String(ext).replace(/^\./, '').toLowerCase())
-    : DEFAULT_VIDEO_EXTS
-  return {
-    imageExtensions,
-    videoExtensions,
-    imageMaxBytes:
-      typeof raw.imageMaxBytes === 'number' && raw.imageMaxBytes > 0
-        ? raw.imageMaxBytes
-        : 52428800,
-    // 第 4 期：契约视频上限 1GiB；仅在后端未返回规则时兜底，实际以 /meta/upload-rules 为准
-    videoMaxBytes:
-      typeof raw.videoMaxBytes === 'number' && Number.isFinite(raw.videoMaxBytes)
-        ? raw.videoMaxBytes
-        : 1073741824,
-    maxBatchCount:
-      typeof raw.maxBatchCount === 'number' && raw.maxBatchCount > 0
-        ? Math.floor(raw.maxBatchCount)
-        : FALLBACK_MAX_BATCH,
-    accept: raw.accept || DEFAULT_ACCEPT,
-  }
-}
-
-async function loadRules(): Promise<void> {
-  const seq = ++rulesSeq
-  rulesLoading.value = true
-  rulesError.value = ''
-  try {
-    const data = await getUploadRules()
-    if (seq !== rulesSeq || destroyed) return
-    rules.value = normalizeRules(data)
-  } catch (error) {
-    if (seq !== rulesSeq || destroyed) return
-    rules.value = null
-    rulesError.value = toApiError(error).message || '上传规则加载失败，请稍后重试'
-  } finally {
-    if (seq === rulesSeq && !destroyed) rulesLoading.value = false
-  }
-}
-
-function cleanupUrls(): void {
-  for (const item of items.value) {
-    if (item.previewUrl) {
-      try {
-        URL.revokeObjectURL(item.previewUrl)
-      } catch {
-        // 忽略
-      }
-      item.previewUrl = null
-    }
-  }
-}
-
-function resetSession(): void {
-  cleanupUrls()
-  items.value = []
-  rules.value = null
-  rulesError.value = ''
-  rulesLoading.value = false
-  uploading.value = false
-  dragActive.value = false
-  dragDepth = 0
-  runTargetIds.value = []
-  rulesSeq += 1
-}
-
-function openSession(): void {
-  resetSession()
-  void loadRules()
-}
-
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) openSession()
-    else {
-      dragActive.value = false
-      dragDepth = 0
-    }
-  },
-)
-
-function handleDialogVisible(value: boolean): void {
-  emit('update:modelValue', value)
-}
-
-function handleClosed(): void {
-  resetSession()
-}
-
-onBeforeUnmount(() => {
-  destroyed = true
-  cleanupUrls()
-})
-
-/* ------------------------------ 添加文件与预校验 ------------------------------ */
-
-function makeUid(): string {
-  try {
-    return crypto.randomUUID()
-  } catch {
-    return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-  }
-}
-
-function fileKey(file: File): string {
-  return `${file.name}::${file.size}::${file.lastModified}`
-}
-
-function buildItem(file: File, currentRules: UploadRules): UploadItem {
-  const ext = getExtension(file.name)
-  const mediaType = mediaTypeFromExtension(
-    ext,
-    currentRules.imageExtensions,
-    currentRules.videoExtensions,
-  )
-  let previewUrl: string | null = null
-  if (mediaType === 'IMAGE') {
-    try {
-      previewUrl = URL.createObjectURL(file)
-    } catch {
-      previewUrl = null
-    }
-  }
-
-  let validationError = ''
-  if (file.size <= 0) {
-    validationError = '这是一个空文件（0 字节），无法上传'
-  } else if (!ext) {
-    validationError = '无法识别文件类型：文件名缺少扩展名'
-  } else if (!mediaType) {
-    validationError = `不支持的文件类型 .${ext}，仅支持 ${extSummary.value}`
-  } else if (
-    mediaType === 'IMAGE' &&
-    currentRules.imageMaxBytes > 0 &&
-    file.size > currentRules.imageMaxBytes
-  ) {
-    // 用精确字节数说明“为什么超限”，避免 50MiB+1 被格式化成 50 MB 时出现“50 MB 超过 50 MB”的困惑
-    validationError = `图片超过 ${formatFileSize(currentRules.imageMaxBytes)} 的大小上限（当前文件 ${file.size.toLocaleString('en-US')} 字节）`
-  } else if (
-    mediaType === 'VIDEO' &&
-    currentRules.videoMaxBytes >= 0 &&
-    file.size > currentRules.videoMaxBytes
-  ) {
-    validationError = `视频超过 ${formatFileSize(currentRules.videoMaxBytes)} 的大小上限（当前文件 ${file.size.toLocaleString('en-US')} 字节）`
-  }
-
-  return {
-    uid: makeUid(),
-    file,
-    name: file.name || '未命名文件',
-    size: file.size,
-    mediaType,
-    previewUrl,
-    title: defaultMediaTitle(file.name || '未命名拾光'),
-    description: '',
-    visibility: '',
-    validationError,
-    status: 'pending',
-    progress: 0,
-    errorMessage: '',
-    processStatus: null,
-  }
-}
-
-function addFiles(files: File[]): void {
-  const currentRules = rules.value
-  if (!currentRules || uploading.value || files.length === 0) return
-
-  const existingKeys = new Set(items.value.map((item) => fileKey(item.file)))
-  const unique: File[] = []
-  for (const file of files) {
-    const key = fileKey(file)
-    if (existingKeys.has(key)) continue
-    existingKeys.add(key)
-    unique.push(file)
-  }
-
-  const duplicates = files.length - unique.length
-  if (unique.length === 0) {
-    ElMessage.info('选中的文件已经在列表里了，无需重复添加')
-    return
-  }
-
-  // 超过单次最大数量：整批拒绝，不做截断，避免用户误以为都已添加
-  if (items.value.length + unique.length > maxCount.value) {
-    ElMessage.warning({
-      message: `一次最多上传 ${maxCount.value} 个文件，当前已有 ${items.value.length} 个，本次选择的 ${unique.length} 个文件未添加`,
-      duration: 3800,
-      grouping: true,
-    })
-    return
-  }
-
-  for (const file of unique) {
-    items.value.push(buildItem(file, currentRules))
-  }
-  if (duplicates > 0) {
-    ElMessage.info(`已跳过 ${duplicates} 个重复文件`)
-  }
-}
 
 function openFilePicker(): void {
   if (!canAddFiles.value) return
@@ -470,223 +127,49 @@ function onDrop(event: DragEvent): void {
   addFiles(files)
 }
 
-/* ------------------------------ 条目操作 ------------------------------ */
-
-function itemLocked(item: UploadItem): boolean {
-  return uploading.value || item.status === 'uploading' || item.status === 'success'
+/**
+ * el-dialog 的 visible 变化：
+ *  - true（罕见，由外部直接触发）→ openDialog 继续当前会话；
+ *  - false 由 handleBeforeClose / minimize / discardSession 驱动，不在这里重置任何会话状态。
+ */
+function handleDialogVisible(value: boolean): void {
+  if (value) openDialog()
 }
 
-function canRemove(item: UploadItem): boolean {
-  return !uploading.value && (item.status === 'pending' || item.status === 'failed')
+/** X / Esc：上传中=最小化；不在上传且有失败项=失败丢弃确认；仅成功/处理中=最小化；仅待上传=丢弃 */
+async function handleBeforeClose(done: () => void): Promise<void> {
+  const shouldClose = await requestClose()
+  if (shouldClose) done()
 }
 
-function setItemVisibility(item: UploadItem, value: Visibility): void {
-  if (itemLocked(item)) return
-  item.visibility = value
+/** 底栏「关闭 / 稍后再说 / 后台运行」：上传中直接最小化（不弹确认、不中断） */
+function handleSecondary(): void {
+  void requestClose()
 }
 
-function removeItem(item: UploadItem): void {
-  if (!canRemove(item)) return
-  if (item.previewUrl) {
-    try {
-      URL.revokeObjectURL(item.previewUrl)
-    } catch {
-      // 忽略
-    }
-    item.previewUrl = null
-  }
-  items.value = items.value.filter((entry) => entry.uid !== item.uid)
+function handleClearAll(): void {
+  dragActive.value = false
+  dragDepth = 0
+  clearAll()
 }
 
-function clearAll(): void {
-  if (uploading.value) return
-  cleanupUrls()
-  items.value = []
-  runTargetIds.value = []
+/** @closed：仅清理本地拖拽 UI；会话在 manager 中，不因隐藏弹窗而清空 */
+function handleClosed(): void {
   dragActive.value = false
   dragDepth = 0
 }
-
-function statusLabel(item: UploadItem): string {
-  if (item.status === 'uploading') return '上传中'
-  // 旧行为（READY）保持「已上传」；处理中则显示「上传成功」+ 下方处理提示
-  if (item.status === 'success') return isItemProcessing(item) ? '上传成功' : '已上传'
-  if (item.status === 'failed') return '上传失败'
-  return '待上传'
-}
-
-/* ------------------------------ 上传执行 ------------------------------ */
-
-function describeUploadFailure(error: unknown): string {
-  const apiError = toApiError(error)
-  // 第 4 期：40930 / 40931 给友好提示（上传响应若携带处理状态冲突）
-  const processMessage = mediaProcessErrorMessage(apiError.code, apiError.message)
-  if (processMessage) return processMessage
-  const details = Object.values(apiError.fieldErrors)
-  if (details.length > 0 && apiError.message) return `${apiError.message}：${details.join('；')}`
-  if (apiError.status === 413) return apiError.message || '文件大小超过限制'
-  if (apiError.status === 415) return apiError.message || '文件类型不支持，或文件内容与扩展名不一致'
-  if (apiError.status === 401) return '登录状态已失效，请重新登录后再试'
-  return apiError.message || '上传失败，请稍后重试'
-}
-
-/**
- * 逐个文件 POST /api/media（multipart），同时最多 2 个请求（并发不超过 2）。
- * 全部结束后，只要有一个成功就通知父级刷新列表；失败项保留在列表中可重试。
- */
-async function runUpload(targets: UploadItem[]): Promise<void> {
-  if (uploading.value) return
-  const queue = targets.filter(
-    (item) =>
-      (item.status === 'pending' || item.status === 'failed') &&
-      !item.validationError &&
-      Boolean(item.visibility),
-  )
-  if (queue.length === 0) return
-
-  uploading.value = true
-  runTargetIds.value = queue.map((item) => item.uid)
-  let cursor = 0
-  let successCount = 0
-
-  const worker = async (): Promise<void> => {
-    while (cursor < queue.length) {
-      const item = queue[cursor]
-      cursor += 1
-      if (!item || !item.visibility) continue
-
-      item.status = 'uploading'
-      item.progress = 0
-      item.errorMessage = ''
-      item.processStatus = null
-
-      try {
-        const trimmedTitle = item.title.trim()
-        const updated = await uploadMedia({
-          file: item.file,
-          visibility: item.visibility,
-          // 留空则交给后端按原文件名兜底（接口契约：title 不传或空白时默认取原文件名）
-          title: trimmedTitle ? trimmedTitle : undefined,
-          description: item.description.trim(),
-          onProgress: (percent) => {
-            if (item.status === 'uploading') item.progress = Math.max(item.progress, percent)
-          },
-        })
-        if (!updated) throw new Error('上传响应为空')
-        item.status = 'success'
-        item.progress = 100
-        item.errorMessage = ''
-        // 第 4 期：新后端返回 PENDING（处理中）；legacy 直接 READY，保持旧「已上传」行为
-        item.processStatus = normalizeProcessStatus(updated.processStatus)
-        successCount += 1
-      } catch (error) {
-        item.status = 'failed'
-        item.errorMessage = describeUploadFailure(error)
-      }
-    }
-  }
-
-  try {
-    const workerCount = Math.min(UPLOAD_CONCURRENCY, queue.length)
-    await Promise.all(Array.from({ length: workerCount }, () => worker()))
-  } finally {
-    uploading.value = false
-  }
-
-  // 即使有失败项，成功项也已入库：刷新列表；失败项保留，可再次重试
-  if (successCount > 0 && !destroyed) {
-    emit('uploaded')
-    const processingCount = queue.filter((item) => isItemProcessing(item)).length
-    if (processingCount > 0) {
-      ElMessage.success({
-        message: `上传成功，正在压缩 / 转码，稍后可见（${processingCount} 件）`,
-        duration: 4200,
-        grouping: true,
-      })
-    }
-  }
-}
-
-function handlePrimary(): void {
-  if (uploading.value) return
-  if (actionableItems.value.length === 0) {
-    if (successItems.value.length > 0) requestClose()
-    return
-  }
-  if (!canStart.value) {
-    if (invalidActionable.value.length > 0) {
-      ElMessage.warning('请先移除未通过校验的文件，再开始上传')
-    } else if (missingVisibility.value.length > 0) {
-      ElMessage.warning('请先为每个文件选择可见范围')
-    }
-    return
-  }
-  void runUpload([...actionableItems.value])
-}
-
-function retrySingle(item: UploadItem): void {
-  if (uploading.value || item.status !== 'failed') return
-  if (item.validationError) {
-    ElMessage.warning('该文件未通过校验，请移除后重新选择')
-    return
-  }
-  if (!item.visibility) {
-    ElMessage.warning('请先为该文件选择可见范围')
-    return
-  }
-  void runUpload([item])
-}
-
-/* ------------------------------ 关闭与失败项确认 ------------------------------ */
-
-function confirmDiscardFailures(onConfirm: () => void): void {
-  if (failedItems.value.length === 0) {
-    onConfirm()
-    return
-  }
-  ElMessageBox.confirm(
-    `还有 ${failedItems.value.length} 个文件没有上传成功。关闭窗口后，这些失败项及已填写的标题、描述与可见范围将不会保留。`,
-    '还有失败项未处理',
-    {
-      confirmButtonText: '仍要关闭',
-      cancelButtonText: '继续重试',
-      type: 'warning',
-      confirmButtonClass: 'btn-danger',
-      distinguishCancelAndClose: true,
-      closeOnClickModal: false,
-      customClass: 'app-message-box',
-    },
-  )
-    .then(() => onConfirm())
-    .catch(() => undefined)
-}
-
-function requestClose(): void {
-  if (uploading.value) {
-    ElMessage.info('正在上传，请等待当前文件上传完成')
-    return
-  }
-  confirmDiscardFailures(() => emit('update:modelValue', false))
-}
-
-function handleBeforeClose(done: () => void): void {
-  if (uploading.value) {
-    ElMessage.warning('正在上传，请等待上传完成后再关闭窗口')
-    return
-  }
-  confirmDiscardFailures(done)
-}
 </script>
+
 
 <template>
   <el-dialog
-    :model-value="modelValue"
+    :model-value="visible"
     class="app-dialog upload-dialog"
     width="min(960px, 96vw)"
     append-to-body
     destroy-on-close
     :close-on-click-modal="false"
-    :close-on-press-escape="!uploading"
+    :close-on-press-escape="true"
     :before-close="handleBeforeClose"
     @update:model-value="handleDialogVisible"
     @closed="handleClosed"
@@ -696,7 +179,7 @@ function handleBeforeClose(done: () => void): void {
         <p class="dialog-eyebrow">ADD NEW MEMORIES</p>
         <h2 class="dialog-title">添一份新的拾光</h2>
         <p class="dialog-sub">
-          一次最多 <strong>{{ maxCount }}</strong> 个文件；逐条选择可见范围并补上标题与描述，上传期间请保持窗口打开。
+          一次最多 <strong>{{ maxCount }}</strong> 个文件；逐条选择可见范围并补上标题与描述。上传后可在后台继续，关闭窗口不影响上传（请勿刷新 / 关闭标签页）。
         </p>
       </div>
     </template>
@@ -958,7 +441,7 @@ function handleBeforeClose(done: () => void): void {
               </span>
             </div>
             <p class="upload-footer__hint" role="status" aria-live="polite">
-              一次同时上传 {{ UPLOAD_CONCURRENCY }} 个文件以内，请保持窗口打开
+              可点「后台运行」或关闭窗口继续浏览，上传会在后台继续（请勿刷新 / 关闭标签页）；一次最多同时上传 {{ UPLOAD_CONCURRENCY }} 个
             </p>
           </template>
           <template v-else>
@@ -987,12 +470,16 @@ function handleBeforeClose(done: () => void): void {
           <el-button
             class="btn-ghost upload-footer__clear"
             :disabled="uploading || items.length === 0"
-            @click="clearAll"
+            @click="handleClearAll"
           >
             清空
           </el-button>
-          <el-button class="btn-soft" :disabled="uploading" @click="requestClose">
-            {{ uploading ? '上传中…' : failedItems.length > 0 ? '稍后再说' : '关闭' }}
+          <el-button
+            class="btn-soft upload-minimize-btn"
+            :title="uploading ? '上传会在后台继续，可关闭窗口继续浏览' : undefined"
+            @click="handleSecondary"
+          >
+            {{ uploading ? '后台运行' : failedItems.length > 0 ? '稍后再说' : '关闭' }}
           </el-button>
           <el-button
             class="upload-footer__primary"

@@ -8,6 +8,8 @@ import SiteHeader from '@/components/SiteHeader.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import BootSplash from '@/components/BootSplash.vue'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
+import UploadDialog from '@/components/UploadDialog.vue'
+import UploadDock from '@/components/UploadDock.vue'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -86,6 +88,10 @@ function adminViewKey(current: RouteLocationNormalizedLoaded): string {
       </main>
 
       <SiteFooter v-if="showChrome" />
+
+      <!-- 第 4c 期 · 应用内后台上传：全局单例 manager 的 UI（普通用户前台；/admin 分支不渲染） -->
+      <UploadDock />
+      <UploadDialog />
     </template>
 
     <BootSplash v-else />

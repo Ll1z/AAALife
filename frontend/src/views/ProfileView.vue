@@ -24,6 +24,7 @@ import {
 import { getUserMedia, getUserProfile, uploadMyAvatar } from '@/api/users'
 import { toApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { uploadManager } from '@/composables/useUploadManager'
 import { validateAvatarFile } from '@/utils/avatar'
 import { copyText } from '@/utils/clipboard'
 import { triggerDownload } from '@/utils/download'
@@ -48,7 +49,6 @@ import MediaGridSkeleton from '@/components/MediaGridSkeleton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import PreviewDialog from '@/components/PreviewDialog.vue'
-import UploadDialog from '@/components/UploadDialog.vue'
 import EditProfileDialog from '@/components/EditProfileDialog.vue'
 import EditMediaDialog from '@/components/EditMediaDialog.vue'
 
@@ -150,7 +150,6 @@ let friendSeq = 0
 
 /* ------------------------------ 弹窗状态 ------------------------------ */
 
-const uploadVisible = ref(false)
 const editProfileVisible = ref(false)
 const editMediaVisible = ref(false)
 const editingMedia = ref<MediaVO | null>(null)
@@ -184,6 +183,21 @@ watch(hasProcessingMedia, (needs) => {
   if (needs) scheduleProcessPoll()
   else stopProcessPoll()
 })
+
+/* ------------------------------ 第 4c 期 · 后台上传完成自动刷新 ------------------------------ */
+
+/**
+ * 上传会话由全局 uploadManager 持有（弹窗 / 路由切换不中断）。
+ * 一轮上传结束且至少成功 1 件时 completedSeq +1 → 若当前正停留在本人主页，静默刷新当前列表；
+ * 离开后返回主页由 onMounted 的 loadMedia 自然拿到新素材。
+ */
+watch(
+  () => uploadManager.completedSeq.value,
+  () => {
+    if (!isSelf.value) return
+    void handleUploadCompleted()
+  },
+)
 
 /* ------------------------------ 头像上传 ------------------------------ */
 
@@ -614,7 +628,8 @@ function goLogin(): void {
 
 function openUpload(): void {
   if (!isSelf.value) return
-  uploadVisible.value = true
+  // 第 4c 期：打开全局上传会话（上传中 / 失败中继续当前会话；已清理则新会话并加载规则）
+  uploadManager.openDialog()
 }
 
 function openEditProfile(): void {
@@ -809,13 +824,17 @@ async function handleDelete(media: MediaVO): Promise<void> {
   }
 }
 
-/** 批量上传一轮结束（至少成功一个）：刷新列表，新上传的拾光按最新排序出现在第一页 */
-async function handleUploaded(): Promise<void> {
+/**
+ * 第 4c 期：后台上传一轮结束（至少成功一个）→ 本人主页静默刷新列表。
+ * 新上传的拾光按最新排序出现在第一页（NEWEST 且不在第 1 页时回第 1 页，触发既有 watch 加载）；不显示骨架。
+ */
+async function handleUploadCompleted(): Promise<void> {
+  if (!isSelf.value || profileError.value) return
   if (activeSort.value === 'NEWEST' && activePage.value !== 1) {
     setQuery({ page: 1 })
     return
   }
-  await loadMedia()
+  await loadMedia({ silent: true })
 }
 
 /* ------------------------------ 生命周期 ------------------------------ */
@@ -1042,9 +1061,7 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <!-- ============ 弹窗：统一挂载在页面底部，避免互相嵌套 ============ -->
-    <UploadDialog v-model="uploadVisible" @uploaded="handleUploaded" />
-
+    <!-- ============ 弹窗：统一挂载在页面底部，避免互相嵌套（上传弹窗已提升到 App.vue 全局） ============ -->
     <EditProfileDialog
       v-model="editProfileVisible"
       :profile="profile"
